@@ -58,6 +58,9 @@ class Propuesta:
     det_fecha: object = None
     det_monto: float = 0.0          # monto depositado según la constancia (si se cruzó)
     revisado: bool = False          # la persona revisó la cuenta y la aprobó tal cual (→ 🟢 100 %)
+    excluido_manual: bool = False   # la persona lo sacó de la propuesta (no va al Excel); se puede volver a incluir
+    estado_antes: str = ''
+    motivo_antes: str = ''
     confianza_original: int | None = None
 
     @property

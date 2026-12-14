@@ -397,3 +397,20 @@ def test_notas_solo_con_referencia_completa(tmp_path):
     lote = s.procesar('20611889683', [('nc.xml', _nota_credito_xml('F001-000999'))], cuenta_haber='4212', usar_ia=False,
                       incluir_notas_sin_ref=True)
     assert lote.propuestas[0].estado in ('ok', 'revisar') and any('complételos' in a for a in lote.propuestas[0].alertas)
+
+
+def test_excluir_a_mano_y_volver_a_incluir(tmp_path):
+    """Excluir comprobantes a mano: no van al Excel; se pueden volver a incluir con su estado anterior."""
+    s = Servicio(ruta_db=tmp_path / 'p.db')
+    s.registrar_empresa('20611889683', 'ALQUMIN EIRL', plan_minimo())
+    lote = s.procesar('20611889683', [('a.xml', (DATOS / '20100000002-01-F001-000777.xml').read_bytes()),
+                                      ('b.xml', (DATOS / '20100000001-01-F001-000123.xml').read_bytes())], cuenta_haber='4212', usar_ia=False)
+    filas = lambda: sum(1 for r in openpyxl.load_workbook(io.BytesIO(lote.excel_importacion())).active.iter_rows(values_only=True) if any(r))
+    vivas = [p for p in lote.propuestas if p.estado in ('ok', 'revisar')]
+    antes, p = filas(), vivas[0]
+    estado = p.estado
+    assert s.excluir_manual(lote, [p.id]) == 1
+    assert p.estado == 'excluido' and p.excluido_manual and p.semaforo == '⚪' and filas() == antes - 1
+    assert s.excluir_manual(lote, [p.id]) == 0                       # dos veces no cambia nada
+    assert s.excluir_manual(lote, [p.id], False) == 1
+    assert p.estado == estado and not p.excluido_manual and filas() == antes

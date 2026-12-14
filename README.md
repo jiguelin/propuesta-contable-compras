@@ -161,6 +161,12 @@ Sin API key la app funciona igual (solo reglas + plan + memoria).
   no lo duplica. Correcciones y confirmaciones cuentan en el mes del lote. Lo aprendido antes se migra al mes de su último
   uso. Las reglas contables siguen mandando sobre la memoria.
 
+## Novedades v0.3.16 — excluir comprobantes a mano
+
+- En "Acciones en bloque": marcar **Sel** en las filas → **🚫 Excluir las k seleccionadas**. No van al Excel de Contasis,
+  quedan en el filtro "Excluidos" con el motivo "Excluido por usted" y no se aprende nada en la memoria.
+- Para deshacer: filtro "Excluidos" → marcar Sel → **↩ Volver a incluir**; vuelven con el estado que tenían.
+
 ## Novedades v0.3.15 — recarga del motor tras una actualización
 
 - Al unir un cambio, Streamlit Cloud vuelve a leer `app.py` pero no reinicia Python, así que el `motor` ya importado

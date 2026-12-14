@@ -284,6 +284,10 @@ with c3:
     glosa_ascii = st.checkbox('Glosa sin tildes ni ñ (compatible con el PLE)', value=True,
                               help='Repara los caracteres dañados del XML (GESTIÃ¯Â¿Â½N → GESTION) y deja solo A-Z, '
                                    'números y puntuación básica, que es lo que acepta el PLE de SUNAT sin problemas.')
+    con_clasificacion = st.checkbox('Llenar la clasificación de bienes y servicios (columna AV)', value=False, key='con_clasificacion',
+                                    help='Apagado: la columna AV del Excel para importar sale vacía. Encendido: va 1 mercadería/MP/'
+                                         'suministros, 2 activo fijo, 3 otros activos, 4 gastos de educación/salud/viaje/vehículos, 5 otros gastos. '
+                                         'Se puede cambiar antes de descargar, sin volver a procesar.')
     cuenta_percepcion = st.text_input('Cuenta de percepción (vacío = no agregarla)', value='40113',
                                       help='Facturas con percepción en el mismo comprobante: la percepción va como "otros tributos" con esta cuenta, '
                                            'así el asiento sale con la línea al Debe y el Haber por el total pagado. Después de importar, en la '
@@ -584,6 +588,7 @@ if not ss.get('confirmado'):
     ss.confirmado = True
 tag = f'{lote.ruc}_{lote.periodo}'
 d1, d2, d3, d4 = st.columns(4)
+lote.con_clasificacion = bool(con_clasificacion)
 d1.download_button('📥 Excel NewContaSis (importar)', lote.excel_importacion(), f'NEWCONTASIS_COMPRAS_{tag}.xlsx',
                    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', use_container_width=True, type='primary')
 d2.download_button('📋 Excel de revisión', lote.excel_revision(), f'REVISION_{tag}.xlsx',

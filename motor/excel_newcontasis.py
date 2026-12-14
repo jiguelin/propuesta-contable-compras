@@ -70,6 +70,7 @@ def importe_percepcion(p: Propuesta, cuenta_percepcion: str) -> Decimal:
 
 
 def fila_newcontasis(p: Propuesta, cuenta_haber: str, cuenta_icbper: str = '', cuenta_otros_tributos: str = '', usd_en_soles: bool = True,
+                     con_clasificacion: bool = True,
                      cuenta_percepcion: str = '') -> list:
     c = p.c
     serie, numero = _serie_numero(c.serie_numero)
@@ -131,7 +132,7 @@ def fila_newcontasis(p: Propuesta, cuenta_haber: str, cuenta_icbper: str = '', c
         regimen, pct, imp, '', p.det_constancia or '', constancia_fecha, '',                                    # AK-AQ (AO/AP = constancia)
         _n(c.igv_tasa or 18) if c.igv else 0.0, p.glosa[:60],                                                   # AR-AS  % IGV real (10.50 marca la casilla en Contasis)
         '1' if c.tiene_percepcion else '', _n(Decimal(str(base_reg)) * k) if base_reg != '' else '',            # AT-AU
-        p.av, _n(c.icbper) if c.icbper else '', (cuenta_icbper if c.icbper else ''),                            # AV-AX
+        (p.av if con_clasificacion else ''), _n(c.icbper) if c.icbper else '', (cuenta_icbper if c.icbper else ''),                            # AV-AX
     ]
     if es_de_excel(c):
         # Vino del Excel (sin XML): sus importes J–S en soles tal cual (en positivo), y en dólares su TC y su US$,
@@ -167,12 +168,14 @@ def _escribir_filas(ws, filas, inicio=1):
 
 
 def generar_excel_importacion(props: list[Propuesta], cuenta_haber: str, cuenta_icbper: str = '', con_cabecera: bool = False, usd_en_soles: bool = True,
+                              con_clasificacion: bool = True,
                               cuenta_percepcion: str = '') -> bytes:
     """Excel listo para importar: solo filas de datos (o con cabecera de referencia si con_cabecera)."""
     wb = Workbook()
     ws = wb.active
     ws.title = 'COMPRAS'
-    filas = [fila_newcontasis(p, cuenta_haber, cuenta_icbper, usd_en_soles=usd_en_soles, cuenta_percepcion=cuenta_percepcion)
+    filas = [fila_newcontasis(p, cuenta_haber, cuenta_icbper, usd_en_soles=usd_en_soles, cuenta_percepcion=cuenta_percepcion,
+                              con_clasificacion=con_clasificacion)
              for p in props if p.estado in ('ok', 'revisar') and p.cuenta]
     inicio = 1
     if con_cabecera:
@@ -187,6 +190,7 @@ def generar_excel_importacion(props: list[Propuesta], cuenta_haber: str, cuenta_
 
 
 def generar_excel_revision(props: list[Propuesta], cuenta_haber: str, empresa: str, periodo: str, usd_en_soles: bool = True,
+                           con_clasificacion: bool = True,
                            cuenta_percepcion: str = '') -> bytes:
     """Excel amigable: hoja PROPUESTA (todas las filas con semáforo), REVISAR, EXCLUIDOS, y NEWCONTASIS (con cabecera)."""
     wb = Workbook()
@@ -292,7 +296,8 @@ def generar_excel_revision(props: list[Propuesta], cuenta_haber: str, empresa: s
     for cell in ws4[1]:
         cell.font = Font(bold=True, size=8)
         cell.alignment = Alignment(wrap_text=True)
-    _escribir_filas(ws4, [fila_newcontasis(p, cuenta_haber, usd_en_soles=usd_en_soles, cuenta_percepcion=cuenta_percepcion)
+    _escribir_filas(ws4, [fila_newcontasis(p, cuenta_haber, usd_en_soles=usd_en_soles, cuenta_percepcion=cuenta_percepcion,
+                                           con_clasificacion=con_clasificacion)
                           for p in props if p.estado in ('ok', 'revisar') and p.cuenta], 2)
     for j in range(1, 51):
         ws4.column_dimensions[get_column_letter(j)].width = 13

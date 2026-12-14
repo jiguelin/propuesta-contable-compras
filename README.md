@@ -161,6 +161,13 @@ Sin API key la app funciona igual (solo reglas + plan + memoria).
   no lo duplica. Correcciones y confirmaciones cuentan en el mes del lote. Lo aprendido antes se migra al mes de su último
   uso. Las reglas contables siguen mandando sobre la memoria.
 
+## Novedades v0.3.13 — clasificación de bienes (AV) opcional
+
+- Por defecto la columna **AV** (clasificación de bienes y servicios) del Excel para importar sale **vacía**.
+- Opción **"Llenar la clasificación de bienes y servicios (columna AV)"**: la llena como antes (1 mercadería/MP/
+  suministros, 2 activo fijo, 3 otros activos, 4 gastos de educación/salud/viaje/vehículos, 5 otros gastos). Se puede
+  cambiar antes de descargar, sin volver a procesar.
+
 ## Novedades v0.3.12 — cambiar la cuenta en bloque
 
 - En el recuadro de acciones en bloque: **"Cambiar la cuenta en bloque"**, una lista con las cuentas de último nivel del

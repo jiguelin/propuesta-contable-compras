@@ -161,6 +161,14 @@ Sin API key la app funciona igual (solo reglas + plan + memoria).
   no lo duplica. Correcciones y confirmaciones cuentan en el mes del lote. Lo aprendido antes se migra al mes de su último
   uso. Las reglas contables siguen mandando sobre la memoria.
 
+## Novedades v0.3.11 — aprobar en bloque, arriba de la tabla
+
+- El recuadro **"Aprobar en bloque"** queda encima de la tabla (antes los botones estaban debajo y no se veían):
+  - **✔ Aprobar TODAS las N que se muestran**: todas las filas visibles con el filtro y la búsqueda actuales.
+  - **✔ Aprobar las k seleccionadas**: nueva casilla **Sel** en cada fila para elegir un bloque a mano.
+  - **☐ Quitar selección** y **↩ Desaprobar**: deshace y devuelve la confianza que tenían.
+- Filtros nuevos: **Solo 🟡** y **Solo 🔴**.
+
 ## Novedades v0.3.10 — CDR en lugar de la factura
 
 - A veces el descargador guarda la **constancia de SUNAT (CDR, `ApplicationResponse`)** con el nombre de la factura. El

@@ -300,3 +300,17 @@ def test_marcar_revisado_pasa_a_verde_y_aprende(tmp_path):
     assert s.marcar_revisado(lote, [p.id]) == 0                     # marcar dos veces no cuenta doble
     s.marcar_revisado(lote, [p.id], False)
     assert not p.revisado and p.confianza == conf
+
+
+def test_siempre_gana_el_mes_mas_reciente(tmp_path):
+    """Muchos usos antiguos en una cuenta y uno solo el último mes en otra: gana la del último mes.
+    Lo aceptado sin revisar al descargar ('confirmado') no le quita el lugar al Diario más reciente."""
+    s = Servicio(ruta_db=tmp_path / 'p.db')
+    s.registrar_empresa('20611889683', 'ALQUMIN EIRL', plan_minimo())
+    s.db.aprender('20611889683', '20999999999', '631', '6311094', origen='historial', veces=5, mes='2026-07')   # pesa 1.08
+    s.db.aprender('20611889683', '20999999999', '631', '6315094', origen='historial', veces=1, mes='2026-10')   # pesa 1
+    assert s.db.memoria_proveedor('20611889683', '20999999999')[0]['cuenta'] == '6315094'
+    s.db.aprender('20611889683', '20999999999', '631', '6311094', origen='confirmado', veces=3, mes='2026-11')
+    assert s.db.memoria_proveedor('20611889683', '20999999999')[0]['cuenta'] == '6315094'
+    s.db.aprender('20611889683', '20999999999', '631', '6311094', origen='revisado', mes='2026-11')         # la persona lo revisó
+    assert s.db.memoria_proveedor('20611889683', '20999999999')[0]['cuenta'] == '6311094'

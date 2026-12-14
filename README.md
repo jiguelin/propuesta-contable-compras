@@ -161,6 +161,12 @@ Sin API key la app funciona igual (solo reglas + plan + memoria).
   no lo duplica. Correcciones y confirmaciones cuentan en el mes del lote. Lo aprendido antes se migra al mes de su último
   uso. Las reglas contables siguen mandando sobre la memoria.
 
+## Novedades v0.3.8
+
+- **Historial: siempre gana el mes más reciente.** Si un proveedor + concepto tiene cuentas distintas en el Diario, se
+  propone la del último mes, aunque la antigua tenga muchos más usos. El peso 0.6 por mes solo desempata. También cuentan
+  como "más reciente" las correcciones y revisiones hechas en el app; lo aceptado sin revisar al descargar no.
+
 ## Novedades v0.3.7 — aprobar lo revisado
 
 - Columna **✔** en la tabla: al marcarla, la propuesta pasa a 🟢 100 % sin cambiar la cuenta.

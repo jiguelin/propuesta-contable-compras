@@ -176,7 +176,8 @@ class Comprobante:
     # origen: 'xml' o 'excel' (fila del Excel del descargador, cuando falta el XML); `excel` guarda la fila tal cual
     origen: str = 'xml'
     excel: dict = field(default_factory=dict)
-    aviso_excel: str = ''          # el Excel trae otro total para este mismo comprobante
+    aviso_excel: str = ''
+    es_cdr: bool = False           # el archivo era la constancia de SUNAT (CDR), no el comprobante          # el Excel trae otro total para este mismo comprobante
     doc_referencia: str = ''      # NC/ND: comprobante afectado
     motivo_referencia: str = ''
     guias: List[str] = field(default_factory=list)
@@ -296,6 +297,21 @@ def parse_xml(path: Path) -> Comprobante:
         return c
 
     raiz = etree.QName(root).localname
+    if raiz == 'ApplicationResponse':
+        # CDR: constancia de SUNAT de que el comprobante fue aceptado. No trae importes: falta el XML de la factura.
+        ref = root.find('./cac:DocumentResponse/cac:DocumentReference', NS)
+        if ref is not None:
+            c.es_cdr = True
+            c.tipo_codigo = _txt(ref, './cbc:DocumentTypeCode', '')
+            c.tipo_documento, c.tipo_nombre = TIPOS_DOC.get(c.tipo_codigo) or ('otro', f'DOCUMENTO TIPO {c.tipo_codigo}')
+            c.serie_numero = _txt(ref, './cbc:ID', '')
+            c.fecha_emision = _txt(ref, './cbc:IssueDate', '') or _txt(root, './cbc:IssueDate', '')
+            c.ruc_emisor = (_txt(root, './cac:DocumentResponse/cac:IssuerParty/cac:PartyLegalEntity/cbc:CompanyID', '')
+                            or _txt(root, './cac:SenderParty/cac:PartyLegalEntity/cbc:CompanyID', ''))
+            c.doc_cliente = _txt(root, './cac:DocumentResponse/cac:RecipientParty/cac:PartyLegalEntity/cbc:CompanyID', '')
+            c.error = (f'Este archivo es la constancia de SUNAT (CDR) de la {c.tipo_nombre.lower()} {c.serie_numero} '
+                       f'(RUC {c.ruc_emisor}), no la factura: no trae importes. Falta el XML de la factura.')
+            return c
     if raiz not in ('Invoice', 'CreditNote', 'DebitNote'):
         c.error = f'No es un comprobante UBL (raíz {raiz}). Puede ser CDR, Retención, Percepción o Guía.'
         return c

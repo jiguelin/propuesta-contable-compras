@@ -361,6 +361,11 @@ if n_det_exc:
     st.warning(f'{n_det_exc} factura(s) con detracción quedaron FUERA del Excel por no tener constancia de depósito. Están en el filtro "Con detracción" y en la hoja EXCLUIDOS; cuando se pague la detracción, vuelva a generar con la constancia.')
 m[7].metric('Posible activo fijo', n_act)
 st.caption(lote.resumen_entrada)
+if lote.faltan_xml:
+    st.error(f'⚠ Falta el XML de {len(lote.faltan_xml)} comprobante(s): se subió la constancia de SUNAT (CDR), que no trae importes, '
+             'en lugar de la factura. No están en el Excel de importación:\n\n' +
+             '\n'.join(f'- RUC {r} · {s} · {f[8:10]}/{f[5:7]}/{f[:4]}  ({a})' for r, t, s, f, a in lote.faltan_xml) +
+             '\n\nSuba el XML de la factura (portal del proveedor o SUNAT) o el Excel del descargador, que la completa.')
 for _av in lote.avisos_entrada[:10]:
     st.warning(_av)
 if lote.excel_completados:

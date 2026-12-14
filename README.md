@@ -161,6 +161,15 @@ Sin API key la app funciona igual (solo reglas + plan + memoria).
   no lo duplica. Correcciones y confirmaciones cuentan en el mes del lote. Lo aprendido antes se migra al mes de su último
   uso. Las reglas contables siguen mandando sobre la memoria.
 
+## Novedades v0.3.15 — recarga del motor tras una actualización
+
+- Al unir un cambio, Streamlit Cloud vuelve a leer `app.py` pero no reinicia Python, así que el `motor` ya importado
+  seguía en la versión anterior. Error visto: `Servicio.procesar() got an unexpected keyword argument
+  'incluir_notas_sin_ref'`.
+- Ahora el app compara los archivos de `motor/` con los que tenía cargados; si cambiaron, los vuelve a importar y limpia
+  los cachés. Si había una propuesta en pantalla, avisa "El app se actualizó… vuelva a generar la propuesta". Ya no hace
+  falta el Reboot después de cada actualización.
+
 ## Novedades v0.3.14 — notas de crédito/débito solo con referencia completa
 
 - Contasis necesita, en X–AA, la **fecha, tipo, serie y número del comprobante que modifica** la nota.

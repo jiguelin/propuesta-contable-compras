@@ -454,9 +454,11 @@ ss.setdefault('sel', set())
 _aprobables = [p.id for p in props if p.estado in ('ok', 'revisar') and p.cuenta and not p.revisado]
 _sel_vis = [i for i in _aprobables if i in ss.sel]
 _hechas = [p.id for p in props if p.revisado]
-if _aprobables or _hechas:
+_cambiables = [p.id for p in props if p.estado in ('ok', 'revisar')]
+_sel_cambiables = [i for i in _cambiables if i in ss.sel]
+if _aprobables or _hechas or _cambiables:
     with st.container(border=True):
-        st.markdown('**Aprobar en bloque** — revise las cuentas y apruebe varias a la vez: pasan a 🟢 100 % y se recuerdan por proveedor.')
+        st.markdown('**Acciones en bloque** — apruebe o cambie la cuenta de varias a la vez: pasan a 🟢 100 % y se recuerdan por proveedor.')
         a1, a2, a3, a4 = st.columns([3, 3, 2, 2])
         if _aprobables and a1.button(f'✔ Aprobar TODAS las {len(_aprobables)} que se muestran', type='primary', use_container_width=True,
                                      help='Todas las filas visibles con el filtro y la búsqueda actuales (las que tienen cuenta).'):
@@ -479,9 +481,35 @@ if _aprobables or _hechas:
             S.marcar_revisado(lote, _hechas, False)
             ss.rev_v = ss.get('rev_v', 0) + 1
             st.rerun()
+        # cambiar la cuenta de varias a la vez
+        c1, c2, c3 = st.columns([4, 3, 3])
+        _cta_bloque = c1.selectbox('Cambiar la cuenta en bloque', [c.codigo for c in plan.hojas()] if plan else [], index=None,
+                                   format_func=etiqueta_cuenta, placeholder='Escriba el código o parte del nombre…',
+                                   key=f'cta_bloque_{ss.get("rev_v", 0)}',
+                                   help='Solo cuentas de último nivel del plan de la empresa. Queda como corrección (🟢 100 %) y se recuerda por proveedor.')
+        c2.markdown('<div style="height:1.75rem"></div>', unsafe_allow_html=True)
+        c3.markdown('<div style="height:1.75rem"></div>', unsafe_allow_html=True)
+
+        def _poner_cuenta(ids):
+            n_bloq = 0
+            for i in ids:
+                q = S.aplicar_correccion(lote, i, _cta_bloque)
+                if q and any('bloqueada' in a for a in q.alertas):
+                    n_bloq += 1
+            ss.sel.clear()
+            ss.rev_v = ss.get('rev_v', 0) + 1
+            ss.msg_bloque = (f'Cuenta {etiqueta_cuenta(_cta_bloque)} puesta en {len(ids)} comprobante(s).'
+                             + (f' ⚠ Está bloqueada por una regla: se registró, pero no se guardó en la memoria ({n_bloq}).' if n_bloq else ''))
+            st.rerun()
+        if c2.button(f'✏️ Poner en las {len(_cambiables)} que se muestran', disabled=not (_cta_bloque and _cambiables), use_container_width=True):
+            _poner_cuenta(_cambiables)
+        if c3.button(f'✏️ Poner en las {len(_sel_cambiables)} seleccionadas', disabled=not (_cta_bloque and _sel_cambiables), use_container_width=True):
+            _poner_cuenta(_sel_cambiables)
+        if ss.get('msg_bloque'):
+            st.success(ss.pop('msg_bloque'))
         st.caption('Todo de una pasada: filtro "Todos" o "Solo 🔴/🟡" → Aprobar TODAS. Un bloque: use el filtro o el buscador '
                    '(p. ej. un proveedor) → Aprobar TODAS, o marque "Sel" en las filas → Aprobar las seleccionadas. '
-                   'Una sola: casilla ✔ de la fila.')
+                   'Una sola: casilla ✔ de la fila. Cambiar la cuenta de un bloque: elija la cuenta arriba y "Poner en…".')
 
 df = pd.DataFrame([_fila(p) for p in props])
 if df.empty:

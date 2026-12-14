@@ -491,12 +491,27 @@ _cambiables = [p.id for p in props if p.estado in ('ok', 'revisar')]
 _sel_cambiables = [i for i in _cambiables if i in ss.sel]
 _sel_reincluir = [p.id for p in props if p.excluido_manual and p.id in ss.sel]
 _excl_manual = sum(1 for p in lote.propuestas if p.excluido_manual)
-if _aprobables or _hechas or _cambiables or _sel_reincluir:
+if props:
     with st.container(border=True):
         st.markdown('**Acciones en bloque** — apruebe, cambie la cuenta o excluya varias a la vez.')
-        a1, a2, a3, a4 = st.columns([3, 3, 2, 2])
-        if _aprobables and a1.button(f'✔ Aprobar TODAS las {len(_aprobables)} que se muestran', type='primary', use_container_width=True,
-                                     help='Todas las filas visibles con el filtro y la búsqueda actuales (las que tienen cuenta).'):
+        # 1) selección
+        _visibles = [p.id for p in props]
+        _n_sel = sum(1 for i in _visibles if i in ss.sel)
+        s1, s2, s3 = st.columns([3, 3, 4])
+        if s1.button(f'☑ Seleccionar las {len(_visibles)} que se muestran', disabled=_n_sel == len(_visibles), use_container_width=True,
+                     help='Marca "Sel" en todas las filas visibles con el filtro y la búsqueda actuales. Luego puede desmarcar las que no quiera.'):
+            ss.sel.update(_visibles)
+            ss.rev_v = ss.get('rev_v', 0) + 1
+            st.rerun()
+        if s2.button(f'☐ Quitar selección ({len(ss.sel)})', disabled=not ss.sel, use_container_width=True):
+            ss.sel.clear()
+            ss.rev_v = ss.get('rev_v', 0) + 1
+            st.rerun()
+        s3.caption(f'Seleccionadas: {_n_sel} de {len(_visibles)} visibles.')
+        # 2) aprobar
+        a1, a2, a4 = st.columns([3, 3, 4])
+        if a1.button(f'✔ Aprobar TODAS las {len(_aprobables)} que se muestran', type='primary', disabled=not _aprobables,
+                     use_container_width=True, help='Todas las filas visibles con el filtro y la búsqueda actuales (las que tienen cuenta).'):
             S.marcar_revisado(lote, _aprobables, True)
             ss.sel.clear()
             ss.rev_v = ss.get('rev_v', 0) + 1
@@ -507,10 +522,12 @@ if _aprobables or _hechas or _cambiables or _sel_reincluir:
             ss.sel.clear()
             ss.rev_v = ss.get('rev_v', 0) + 1
             st.rerun()
-        if a3.button('☐ Quitar selección', disabled=not ss.sel, use_container_width=True):
-            ss.sel.clear()
+        if _hechas and a4.button(f'↩ Desaprobar las {len(_hechas)} que se muestran', use_container_width=True,
+                                 help='Quita la marca de aprobado a las filas visibles y les devuelve su confianza.'):
+            S.marcar_revisado(lote, _hechas, False)
             ss.rev_v = ss.get('rev_v', 0) + 1
             st.rerun()
+        # 3) excluir
         e1, e2, e3 = st.columns([3, 3, 4])
         if e1.button(f'🚫 Excluir las {len(_sel_cambiables)} seleccionadas', disabled=not _sel_cambiables, use_container_width=True,
                      help='No van al Excel de Contasis; quedan en el filtro "Excluidos". Se puede deshacer.'):
@@ -526,11 +543,6 @@ if _aprobables or _hechas or _cambiables or _sel_reincluir:
             st.rerun()
         if _excl_manual:
             e3.caption(f'🚫 {_excl_manual} excluido(s) por usted. Véalos con el filtro "Excluidos".')
-        if _hechas and a4.button(f'↩ Desaprobar {len(_hechas)}', use_container_width=True,
-                                 help='Quita la marca de aprobado a las filas visibles y les devuelve su confianza.'):
-            S.marcar_revisado(lote, _hechas, False)
-            ss.rev_v = ss.get('rev_v', 0) + 1
-            st.rerun()
         # cambiar la cuenta de varias a la vez
         c1, c2, c3 = st.columns([4, 3, 3])
         _cta_bloque = c1.selectbox('Cambiar la cuenta en bloque', [c.codigo for c in plan.hojas()] if plan else [], index=None,

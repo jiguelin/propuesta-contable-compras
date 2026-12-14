@@ -100,8 +100,9 @@ def fila_newcontasis(p: Propuesta, cuenta_haber: str, cuenta_icbper: str = '', c
     constancia_fecha = _f(p.det_fecha.isoformat()) if p.det_fecha else None
     ref_tipo = ref_serie = ref_num = ''
     if c.tipo_codigo in ('07', '08') and c.doc_referencia:
-        ref_tipo = '01' if c.doc_referencia[:1].upper() == 'F' else ('03' if c.doc_referencia[:1].upper() == 'B' else '01')
+        ref_tipo = c.ref_tipo or ('03' if c.doc_referencia[:1].upper() == 'B' else '01')
         ref_serie, ref_num = _serie_numero(c.doc_referencia)
+    ref_fecha = _f(c.ref_fecha) if (c.tipo_codigo in ('07', '08') and c.ref_fecha) else None
 
     gravadas, igv, isc, total = _n(c.gravadas * k), _n(c.igv * k), _n(c.isc * k), _n(c.importe_total * k)
     if k != 1:   # cuadrar centavos de redondeo contra el IGV para que J+K+P+Q+R = S
@@ -126,7 +127,7 @@ def fila_newcontasis(p: Propuesta, cuenta_haber: str, cuenta_icbper: str = '', c
         gravadas, igv, 0.0, 0.0, 0.0, 0.0, no_grav, isc, otros_trib, total,                                   # J-S
         '', p.det_constancia or '', constancia_fecha,                                                          # T-V  constancia de detracción (si se cargó)
         tc,                                                                                                    # W  TC de la fecha (soles y dólares)
-        None, ref_tipo, ref_serie, ref_num,                                                                     # X-AA
+        ref_fecha, ref_tipo, ref_serie, ref_num,                                                                     # X-AA
         'D' if es_usd else 'S', _n(c.importe_total) if es_usd else '', f_ven, condicion,                        # AB-AE
         p.cuenta, cta_otros, cuenta_haber, '', '',                                                             # AF-AJ
         regimen, pct, imp, '', p.det_constancia or '', constancia_fecha, '',                                    # AK-AQ (AO/AP = constancia)
@@ -145,7 +146,6 @@ def fila_newcontasis(p: Propuesta, cuenta_haber: str, cuenta_icbper: str = '', c
             fila[28] = round(float(x['AC']), 2)
             fila[46] = round(float(x['S']), 2) if base_reg != '' else ''
         if c.tipo_codigo in ('07', '08') and (x['ref_serie'] or x['ref_numero']):
-            fila[23] = _f(x['ref_fecha']) if x['ref_fecha'] else None
             fila[24] = x['ref_tipo'] or fila[24]
     return fila
 

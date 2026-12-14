@@ -131,6 +131,7 @@ class Lote:
     generado: datetime = field(default_factory=datetime.now)
     usd_en_soles: bool = True
     cuenta_percepcion: str = '40113'
+    incluir_notas_sin_ref: bool = False
     con_clasificacion: bool = False      # columna AV (clasificación de bienes y servicios): vacía salvo que se pida
     constancias_sin_factura: list = field(default_factory=list)
     n_constancias: int = 0
@@ -208,6 +209,43 @@ def _notas_del_excel(props: list[Propuesta], plan: PlanCuentas | None, glosa_asc
                 from .texto import normalizar
                 pref = 'NOTA DE CREDITO' if c.tipo_codigo == '07' else 'NOTA DE DEBITO'
                 p.glosa, _ = normalizar(f'{pref} {p.cuenta_desc}', glosa_ascii, 60)
+
+
+def _notas_sin_referencia(props: list[Propuesta], incluir: bool = False):
+    """Notas de crédito/débito: Contasis necesita la fecha, el tipo, la serie y el número del comprobante que modifican
+    (X–AA). Se completan con lo que haya (XML, Excel o la factura original si vino en el mismo lote). Si aun así falta
+    algo, la nota se deja fuera de la propuesta (se registra aparte), salvo que se pida incluirla."""
+    from .excel_entrada import clave
+    por_clave = {clave(q.c.ruc_emisor, q.c.tipo_codigo, q.c.serie_numero): q.c for q in props
+                 if q.c.tipo_codigo in ('01', '03') and not q.c.error}
+    for p in props:
+        c = p.c
+        if c.tipo_codigo not in ('07', '08') or p.estado not in ('ok', 'revisar'):
+            continue
+        if c.doc_referencia and (not c.ref_fecha or not c.ref_tipo):
+            for tipo in ([c.ref_tipo] if c.ref_tipo else ['01', '03']):
+                orig = por_clave.get(clave(c.ruc_emisor, tipo, c.doc_referencia))
+                if orig:
+                    c.ref_tipo = c.ref_tipo or orig.tipo_codigo
+                    c.ref_fecha = c.ref_fecha or orig.fecha_emision
+                    break
+        if c.doc_referencia and not c.ref_tipo:
+            c.ref_tipo = '03' if c.doc_referencia[:1].upper() == 'B' else '01'
+        serie, _, numero = (c.doc_referencia or '').rpartition('-')
+        falta = [n for n, v in (('serie y número', serie and numero), ('fecha', c.ref_fecha)) if not v]
+        if not falta:
+            continue
+        nota = c.tipo_nombre.lower()
+        if incluir:
+            p.alertas.append(f'Incluida sin datos completos del comprobante que modifica (falta: {", ".join(falta)}): '
+                             'complételos en Contasis.')
+            continue
+        sugerencia = next((a for a in p.alertas if a.startswith('Posible comprobante que modifica')), '')
+        p.estado = 'excluido'
+        p.motivo = (f'{nota.capitalize()} sin datos completos del comprobante que modifica (falta: {", ".join(falta)}'
+                    + (f'; ref. {c.doc_referencia}' if c.doc_referencia else '') + '): no va al Excel, se registra aparte. '
+                    'Para incluirla, marque "Incluir notas de crédito/débito sin referencia completa" y vuelva a generar.'
+                    + (f' {sugerencia}' if sugerencia else ''))
 
 
 class Servicio:
@@ -305,7 +343,8 @@ class Servicio:
     def procesar(self, ruc: str, archivos: list[tuple[str, bytes]], cuenta_haber: str | None = None, periodo: str = '',
                  usar_ia: bool = True, excluir_bancos: bool = True, alerta_monto: float | None = None, umbral_ia: int = 90,
                  constancias: list[tuple[str, bytes]] | None = None, usd_en_soles: bool = True, umbral_activo: float = 1800,
-                 excluir_detraccion_sin_constancia: bool = True, glosa_ascii: bool = True, cuenta_percepcion: str = '40113') -> Lote:
+                 excluir_detraccion_sin_constancia: bool = True, glosa_ascii: bool = True, cuenta_percepcion: str = '40113',
+                 incluir_notas_sin_ref: bool = False) -> Lote:
         e = self.db.empresa(ruc) or {'nombre': ruc, 'cuenta_haber': '4212', 'alerta_monto': 20000}
         cuenta_haber = (cuenta_haber or e['cuenta_haber'] or '4212').strip()
         alerta_monto = alerta_monto if alerta_monto is not None else e['alerta_monto']
@@ -343,6 +382,8 @@ class Servicio:
                 p.tc = f['tc']
                 p.alertas = [a for a in p.alertas if 'tipo de cambio' not in a.lower()]
         _notas_del_excel(props, plan, glosa_ascii)
+        _notas_sin_referencia(props, incluir_notas_sin_ref)
+        lote.incluir_notas_sin_ref = incluir_notas_sin_ref
         if constancias:
             lista = leer_constancias(constancias)
             lote.n_constancias, lote.constancias_sin_factura = cruzar(props, lista)

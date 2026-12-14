@@ -284,6 +284,10 @@ with c3:
     glosa_ascii = st.checkbox('Glosa sin tildes ni ñ (compatible con el PLE)', value=True,
                               help='Repara los caracteres dañados del XML (GESTIÃ¯Â¿Â½N → GESTION) y deja solo A-Z, '
                                    'números y puntuación básica, que es lo que acepta el PLE de SUNAT sin problemas.')
+    incluir_notas = st.checkbox('Incluir notas de crédito/débito sin referencia completa', value=False, key='incluir_notas',
+                                help='Apagado: las NC/ND que no traen fecha, tipo, serie y número del comprobante que modifican (ni en el XML, '
+                                     'ni en el Excel, ni con la factura en el mismo lote) quedan fuera, en "Excluidos", para registrarlas aparte. '
+                                     'Encendido: entran igual y hay que completar esos datos en Contasis. Requiere volver a generar.')
     con_clasificacion = st.checkbox('Llenar la clasificación de bienes y servicios (columna AV)', value=False, key='con_clasificacion',
                                     help='Apagado: la columna AV del Excel para importar sale vacía. Encendido: va 1 mercadería/MP/'
                                          'suministros, 2 activo fijo, 3 otros activos, 4 gastos de educación/salud/viaje/vehículos, 5 otros gastos. '
@@ -332,7 +336,7 @@ if st.button('GENERAR PROPUESTA', type='primary', disabled=not archivos, use_con
             ss.lote = S.procesar(ruc, [(f.name, f.getvalue()) for f in archivos], cuenta_haber=cuenta_haber, periodo=periodo,
                                  usar_ia=usar_ia, excluir_bancos=excluir_bancos, alerta_monto=alerta_monto, umbral_activo=umbral_activo,
                                  constancias=[(f.name, f.getvalue()) for f in (constancias_up or [])] or None,
-                                 excluir_detraccion_sin_constancia=excluir_det, glosa_ascii=glosa_ascii,
+                                 excluir_detraccion_sin_constancia=excluir_det, glosa_ascii=glosa_ascii, incluir_notas_sin_ref=incluir_notas,
                                  cuenta_percepcion=cuenta_percepcion)
             ss.confirmado = False
         except Exception as ex:

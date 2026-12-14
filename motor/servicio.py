@@ -433,6 +433,23 @@ class Servicio:
                              origen='correccion', mes=lote.periodo)
         return p
 
+    def excluir_manual(self, lote: Lote, pids: list[str], excluir: bool = True) -> int:
+        """La persona saca comprobantes de la propuesta (no corresponden, ya se registraron, etc.): pasan a "Excluidos"
+        y no van al Excel. Con excluir=False vuelven al estado que tenían. No se aprende nada en la memoria."""
+        n = 0
+        for pid in pids:
+            p = lote.por_id(pid)
+            if not p:
+                continue
+            if excluir and not p.excluido_manual and p.estado in ('ok', 'revisar'):
+                p.estado_antes, p.motivo_antes = p.estado, p.motivo
+                p.estado, p.motivo, p.excluido_manual = 'excluido', 'Excluido por usted (no va a la contabilidad).', True
+                n += 1
+            elif not excluir and p.excluido_manual:
+                p.estado, p.motivo, p.excluido_manual = p.estado_antes or 'ok', p.motivo_antes, False
+                n += 1
+        return n
+
     def marcar_revisado(self, lote: Lote, pids: list[str], revisado: bool = True) -> int:
         """La persona revisó estas propuestas y la cuenta está bien: pasan a 🟢 100 % sin cambiar la cuenta, y la
         memoria proveedor + concepto lo aprende (como una corrección), así el próximo mes salen solas en verde.

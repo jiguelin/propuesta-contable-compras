@@ -489,9 +489,11 @@ _sel_vis = [i for i in _aprobables if i in ss.sel]
 _hechas = [p.id for p in props if p.revisado]
 _cambiables = [p.id for p in props if p.estado in ('ok', 'revisar')]
 _sel_cambiables = [i for i in _cambiables if i in ss.sel]
-if _aprobables or _hechas or _cambiables:
+_sel_reincluir = [p.id for p in props if p.excluido_manual and p.id in ss.sel]
+_excl_manual = sum(1 for p in lote.propuestas if p.excluido_manual)
+if _aprobables or _hechas or _cambiables or _sel_reincluir:
     with st.container(border=True):
-        st.markdown('**Acciones en bloque** — apruebe o cambie la cuenta de varias a la vez: pasan a 🟢 100 % y se recuerdan por proveedor.')
+        st.markdown('**Acciones en bloque** — apruebe, cambie la cuenta o excluya varias a la vez.')
         a1, a2, a3, a4 = st.columns([3, 3, 2, 2])
         if _aprobables and a1.button(f'✔ Aprobar TODAS las {len(_aprobables)} que se muestran', type='primary', use_container_width=True,
                                      help='Todas las filas visibles con el filtro y la búsqueda actuales (las que tienen cuenta).'):
@@ -509,6 +511,21 @@ if _aprobables or _hechas or _cambiables:
             ss.sel.clear()
             ss.rev_v = ss.get('rev_v', 0) + 1
             st.rerun()
+        e1, e2, e3 = st.columns([3, 3, 4])
+        if e1.button(f'🚫 Excluir las {len(_sel_cambiables)} seleccionadas', disabled=not _sel_cambiables, use_container_width=True,
+                     help='No van al Excel de Contasis; quedan en el filtro "Excluidos". Se puede deshacer.'):
+            S.excluir_manual(lote, _sel_cambiables, True)
+            ss.sel.clear()
+            ss.rev_v = ss.get('rev_v', 0) + 1
+            st.rerun()
+        if e2.button(f'↩ Volver a incluir las {len(_sel_reincluir)} seleccionadas', disabled=not _sel_reincluir, use_container_width=True,
+                     help='Para las excluidas por usted: filtro "Excluidos", marque "Sel" y use este botón.'):
+            S.excluir_manual(lote, _sel_reincluir, False)
+            ss.sel.clear()
+            ss.rev_v = ss.get('rev_v', 0) + 1
+            st.rerun()
+        if _excl_manual:
+            e3.caption(f'🚫 {_excl_manual} excluido(s) por usted. Véalos con el filtro "Excluidos".')
         if _hechas and a4.button(f'↩ Desaprobar {len(_hechas)}', use_container_width=True,
                                  help='Quita la marca de aprobado a las filas visibles y les devuelve su confianza.'):
             S.marcar_revisado(lote, _hechas, False)
@@ -542,7 +559,8 @@ if _aprobables or _hechas or _cambiables:
             st.success(ss.pop('msg_bloque'))
         st.caption('Todo de una pasada: filtro "Todos" o "Solo 🔴/🟡" → Aprobar TODAS. Un bloque: use el filtro o el buscador '
                    '(p. ej. un proveedor) → Aprobar TODAS, o marque "Sel" en las filas → Aprobar las seleccionadas. '
-                   'Una sola: casilla ✔ de la fila. Cambiar la cuenta de un bloque: elija la cuenta arriba y "Poner en…".')
+                   'Una sola: casilla ✔ de la fila. Cambiar la cuenta de un bloque: elija la cuenta arriba y "Poner en…". '
+                   'Sacar comprobantes de la contabilidad: marque "Sel" → Excluir.')
 
 df = pd.DataFrame([_fila(p) for p in props])
 if df.empty:

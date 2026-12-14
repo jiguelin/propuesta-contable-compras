@@ -161,6 +161,15 @@ Sin API key la app funciona igual (solo reglas + plan + memoria).
   no lo duplica. Correcciones y confirmaciones cuentan en el mes del lote. Lo aprendido antes se migra al mes de su último
   uso. Las reglas contables siguen mandando sobre la memoria.
 
+## Novedades v0.3.9 — buscador y cuentas del plan
+
+- **Buscador** sobre la tabla (como en Ralumin): RUC, proveedor, serie-número, importe, ítem, cuenta o su descripción.
+  Busca en todas las propuestas, sin importar el filtro; con varias palabras deben estar todas ("HABITANTE 2655").
+  El botón "Marcar como revisadas" aplica a los resultados de la búsqueda.
+- **La columna Cuenta es una lista del plan de la empresa**: solo cuentas de último nivel, mostradas como
+  "6315094 · OTROS GASTOS DE VIAJE…". Se escribe el código o parte del nombre y se elige; ya no se puede poner una
+  cuenta que no exista. Si una propuesta trae una cuenta que no está en el plan, se ve con "⚠️ no está en el plan".
+
 ## Novedades v0.3.8
 
 - **Historial: siempre gana el mes más reciente.** Si un proveedor + concepto tiene cuentas distintas en el Diario, se

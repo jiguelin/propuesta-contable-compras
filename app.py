@@ -376,6 +376,9 @@ if lote.constancias_sin_factura:
 
 st.markdown('<div class="paso">Revise y corrija la cuenta directamente en la tabla (doble clic en la celda "Cuenta")</div>', unsafe_allow_html=True)
 
+buscar = st.text_input('🔎 Buscar (RUC, proveedor, serie-número, importe, ítem, cuenta o su descripción)', key='buscar',
+                       placeholder='ej. LIMA EXPRESA · 20100000002 · F255-04546768 · 6315094 · peaje',
+                       help='Busca en todas las propuestas, sin importar el filtro de abajo. Varias palabras: deben estar todas.')
 filtro = st.radio('Mostrar', ['Todos', 'Solo con observaciones', 'Solo 🔴/🟡', 'Con detracción', 'Posibles activos fijos', 'Glosa reparada', 'IGV ≠ 18%', 'Sin XML (Excel)', 'Dólares', 'Excluidos'], horizontal=True, label_visibility='collapsed')
 
 
@@ -413,6 +416,30 @@ elif filtro == 'Dólares':
 elif filtro == 'Excluidos':
     props = [p for p in props if p.estado in ('excluido', 'duplicado', 'error')]
 
+if buscar.strip():
+    _pal = buscar.strip().upper().split()
+
+    def _coincide(p) -> bool:
+        c = p.c
+        campos = ' '.join([c.ruc_emisor or '', c.nombre_emisor or '', c.serie_numero or '', f'{float(c.importe_total):.2f}',
+                           p.cuenta or '', p.cuenta_desc or '', p.glosa or '', ' '.join(l.descripcion for l in c.lineas)]).upper()
+        return all(w in campos for w in _pal)
+    props = [p for p in lote.propuestas if _coincide(p)]
+    st.caption(f'{len(props)} resultado(s) para "{buscar.strip()}" (en todas las propuestas).')
+
+
+def etiqueta_cuenta(codigo) -> str:
+    """'6315094 · OTROS GASTOS DE VIAJE…' para elegir escribiendo el código o parte del nombre."""
+    if not codigo or not isinstance(codigo, str):
+        return codigo or ''
+    cu = plan.get(codigo) if plan else None
+    return f'{codigo} · {cu.descripcion}' if cu else f'{codigo} · ⚠️ no está en el plan'
+
+
+# solo cuentas de último nivel del plan de la empresa (+ las que ya traen las propuestas, para que se vean aunque falten)
+ops_cuenta = [c.codigo for c in plan.hojas()] if plan else []
+ops_cuenta += sorted({p.cuenta for p in props if p.cuenta} - set(ops_cuenta))
+
 df = pd.DataFrame([_fila(p) for p in props])
 if df.empty:
     st.info('Nada que mostrar con este filtro.')
@@ -429,13 +456,17 @@ else:
             'TC': st.column_config.NumberColumn('TC', format='%.4f', width='small'),
             'Detracción': st.column_config.TextColumn('Detracción', width='medium'),
             'Activo fijo': st.column_config.TextColumn('Activo', width='small'),
-            'Cuenta': st.column_config.TextColumn('Cuenta ✏️', help='Escriba la cuenta correcta; el sistema la recordará para este proveedor.'),
+            'Cuenta': (st.column_config.SelectboxColumn(
+                'Cuenta ✏️', options=ops_cuenta, format_func=etiqueta_cuenta, width='large',
+                help='Escriba el código o parte del nombre y elija una cuenta de último nivel del plan de la empresa. '
+                     'El sistema la recordará para este proveedor.') if plan else
+                       st.column_config.TextColumn('Cuenta ✏️', help='Escriba la cuenta correcta; el sistema la recordará para este proveedor.')),
             'Glosa': st.column_config.TextColumn('Glosa ✏️', width='large', help='Es el texto que irá al libro. Corríjalo si el XML venía dañado.'),
             'Regla': st.column_config.TextColumn('Regla', width='medium'),
             'Alertas': st.column_config.TextColumn('Alertas', width='large'),
             'Por qué': st.column_config.TextColumn('Por qué', width='large'),
         },
-        disabled=[c for c in df.columns if c not in ('Cuenta', 'Glosa', 'OK')], key=f'editor_{filtro}_{lote.generado.timestamp()}_{ss.get("rev_v", 0)}')
+        disabled=[c for c in df.columns if c not in ('Cuenta', 'Glosa', 'OK')], key=f'editor_{filtro}_{buscar.strip().upper()}_{lote.generado.timestamp()}_{ss.get("rev_v", 0)}')
 
     cambios, cambios_glosa, marcas = 0, 0, 0
     for _, row in editado.iterrows():

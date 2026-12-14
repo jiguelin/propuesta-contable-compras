@@ -161,6 +161,12 @@ Sin API key la app funciona igual (solo reglas + plan + memoria).
   no lo duplica. Correcciones y confirmaciones cuentan en el mes del lote. Lo aprendido antes se migra al mes de su último
   uso. Las reglas contables siguen mandando sobre la memoria.
 
+## Novedades v0.3.17 — seleccionar todas
+
+- **☑ Seleccionar las N que se muestran**: marca "Sel" en todas las filas visibles (filtro + búsqueda); luego se pueden
+  desmarcar a mano las que no se quieran. **☐ Quitar selección (k)** y contador "Seleccionadas: k de N".
+- El recuadro de acciones en bloque se ordena en tres filas: seleccionar · aprobar · excluir (y debajo, cambiar cuenta).
+
 ## Novedades v0.3.16 — excluir comprobantes a mano
 
 - En "Acciones en bloque": marcar **Sel** en las filas → **🚫 Excluir las k seleccionadas**. No van al Excel de Contasis,

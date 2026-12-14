@@ -161,6 +161,14 @@ Sin API key la app funciona igual (solo reglas + plan + memoria).
   no lo duplica. Correcciones y confirmaciones cuentan en el mes del lote. Lo aprendido antes se migra al mes de su último
   uso. Las reglas contables siguen mandando sobre la memoria.
 
+## Novedades v0.3.10 — CDR en lugar de la factura
+
+- A veces el descargador guarda la **constancia de SUNAT (CDR, `ApplicationResponse`)** con el nombre de la factura. El
+  CDR no trae importes, así que esa factura no puede ir al Excel. Antes quedaba en "Excluidos" con un mensaje genérico.
+- Ahora se lee la factura a la que se refiere el CDR (RUC, serie-número, fecha) y arriba de la tabla sale un aviso en rojo
+  "Falta el XML de N comprobante(s)" con la lista. Si esa factura llega por XML o por el Excel del descargador, el CDR
+  sobra y se omite solo.
+
 ## Novedades v0.3.9 — buscador y cuentas del plan
 
 - **Buscador** sobre la tabla (como en Ralumin): RUC, proveedor, serie-número, importe, ítem, cuenta o su descripción.

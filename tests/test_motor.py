@@ -314,3 +314,31 @@ def test_siempre_gana_el_mes_mas_reciente(tmp_path):
     assert s.db.memoria_proveedor('20611889683', '20999999999')[0]['cuenta'] == '6315094'
     s.db.aprender('20611889683', '20999999999', '631', '6311094', origen='revisado', mes='2026-11')         # la persona lo revisó
     assert s.db.memoria_proveedor('20611889683', '20999999999')[0]['cuenta'] == '6311094'
+
+
+_CDR = '''<?xml version="1.0" encoding="UTF-8"?><ApplicationResponse xmlns="urn:oasis:names:specification:ubl:schema:xsd:ApplicationResponse-2"
+ xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+ xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+<cbc:UBLVersionID>2.1</cbc:UBLVersionID><cbc:IssueDate>2026-05-20</cbc:IssueDate>
+<cac:DocumentResponse><cac:Response><cbc:ResponseCode>0</cbc:ResponseCode>
+<cbc:Description>La Factura numero F15V-00000123, ha sido aceptada</cbc:Description></cac:Response>
+<cac:DocumentReference><cbc:ID>F15V-00000123</cbc:ID><cbc:IssueDate>2026-05-20</cbc:IssueDate><cbc:DocumentTypeCode>01</cbc:DocumentTypeCode></cac:DocumentReference>
+<cac:IssuerParty><cac:PartyLegalEntity><cbc:CompanyID schemeID="6">20100000002</cbc:CompanyID></cac:PartyLegalEntity></cac:IssuerParty>
+<cac:RecipientParty><cac:PartyLegalEntity><cbc:CompanyID schemeID="6">20611889683</cbc:CompanyID></cac:PartyLegalEntity></cac:RecipientParty>
+</cac:DocumentResponse></ApplicationResponse>'''
+
+
+def test_cdr_en_lugar_de_la_factura(tmp_path):
+    """Si en vez del XML de la factura llega su CDR: se avisa qué factura falta; si el Excel la trae, se completa y el CDR sobra."""
+    from datetime import datetime as dt
+    s = Servicio(ruta_db=tmp_path / 'p.db')
+    s.registrar_empresa('20611889683', 'ALQUMIN EIRL', plan_minimo())
+    lote = s.procesar('20611889683', [('20100000002-01-F15V-123-XML.xml', _CDR.encode())], cuenta_haber='4212', usar_ia=False)
+    assert lote.faltan_xml == [('20100000002', '01', 'F15V-00000123', '2026-05-20', '20100000002-01-F15V-123-XML.xml')]
+    p = lote.propuestas[0]
+    assert p.estado == 'excluido' and 'CDR' in p.motivo and 'F15V-00000123' in p.motivo
+    excel = _excel_descargador([{'A': dt(2026, 5, 20), 'C': '01', 'D': 'F15V', 'F': '123', 'G': '6', 'H': '20100000002',
+                                 'I': 'TIENDAS TECNO SAC', 'J': 42.37, 'K': 7.63, 'S': 50.0, 'W': 1}])
+    lote = s.procesar('20611889683', [('cdr.xml', _CDR.encode()), ('resultado.xlsx', excel)], cuenta_haber='4212', usar_ia=False)
+    assert lote.faltan_xml == [] and len(lote.propuestas) == 1
+    assert lote.propuestas[0].c.origen == 'excel' and float(lote.propuestas[0].c.importe_total) == 50.0

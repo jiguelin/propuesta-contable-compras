@@ -238,7 +238,7 @@ def procesar_lote(comprobantes: list[Comprobante], ctx: Contexto) -> list[Propue
         p = Propuesta(c=c)
         props.append(p)
         if c.error:
-            p.estado = 'excluido' if 'No es un comprobante UBL' in c.error else 'error'
+            p.estado = 'excluido' if ('No es un comprobante UBL' in c.error or getattr(c, 'es_cdr', False)) else 'error'
             p.motivo = c.error
             continue
         # ---- 1. exclusiones ----

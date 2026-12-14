@@ -70,6 +70,8 @@ class Entrada:
     excel_completados: int = 0       # filas sin XML que se agregaron
     avisos: list[str] = field(default_factory=list)
     filas_cubiertas: dict = field(default_factory=dict)   # clave → fila del Excel de un comprobante que vino por XML
+    faltan_xml: list = field(default_factory=list)        # CDR sin su factura: [(ruc, tipo, serie-número, fecha, archivo)]
+    cdr_cubiertos: int = 0                                # CDR cuya factura sí llegó (por XML o por el Excel): se omiten
 
 
 def leer_entrada(archivos: list[tuple[str, bytes]]) -> Entrada:
@@ -103,6 +105,17 @@ def leer_entrada(archivos: list[tuple[str, bytes]]) -> Entrada:
                 continue
             e.comprobantes.append(comprobante_desde_fila(f))
             e.excel_completados += 1
+    # CDR (constancia de SUNAT): si su factura llegó por XML o por el Excel, sobra; si no, falta el XML de esa factura
+    reales = {clave(c.ruc_emisor, c.tipo_codigo, c.serie_numero) for c in e.comprobantes if not c.error}
+    quedan = []
+    for c in e.comprobantes:
+        if getattr(c, 'es_cdr', False):
+            if clave(c.ruc_emisor, c.tipo_codigo, c.serie_numero) in reales:
+                e.cdr_cubiertos += 1
+                continue
+            e.faltan_xml.append((c.ruc_emisor, c.tipo_codigo, c.serie_numero, c.fecha_emision, c.archivo))
+        quedan.append(c)
+    e.comprobantes[:] = quedan
     return e
 
 
@@ -125,6 +138,7 @@ class Lote:
     excel_cubiertos: int = 0
     excel_completados: int = 0
     avisos_entrada: list = field(default_factory=list)
+    faltan_xml: list = field(default_factory=list)
 
     @property
     def resumen_entrada(self) -> str:
@@ -313,7 +327,7 @@ class Servicio:
                     alerta_monto=alerta_monto, tc_meses=ctx.tc.meses_cargados() if ctx.tc else [], usd_en_soles=usd_en_soles,
                     cuenta_percepcion=(cuenta_percepcion or '').strip(), n_xml=entrada.n_xml, n_excel=entrada.n_excel,
                     excel_cubiertos=entrada.excel_cubiertos, excel_completados=entrada.excel_completados,
-                    avisos_entrada=entrada.avisos)
+                    avisos_entrada=entrada.avisos, faltan_xml=entrada.faltan_xml)
         for p in props:
             c = p.c
             if getattr(c, 'aviso_excel', ''):

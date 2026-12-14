@@ -377,6 +377,30 @@ class Servicio:
                              origen='correccion', mes=lote.periodo)
         return p
 
+    def marcar_revisado(self, lote: Lote, pids: list[str], revisado: bool = True) -> int:
+        """La persona revisó estas propuestas y la cuenta está bien: pasan a 🟢 100 % sin cambiar la cuenta, y la
+        memoria proveedor + concepto lo aprende (como una corrección), así el próximo mes salen solas en verde.
+        Con revisado=False se quita la marca y vuelve la confianza que tenía."""
+        n = 0
+        reglas = self.db.reglas(lote.ruc)
+        for pid in pids:
+            p = lote.por_id(pid)
+            if not p or p.estado not in ('ok', 'revisar') or not p.cuenta or p.revisado == revisado:
+                continue
+            if revisado:
+                p.confianza_original = p.confianza
+                p.revisado, p.confianza = True, 100
+                if p.estado == 'revisar':
+                    p.estado = 'ok'
+                if p.fuente != 'manual' and p.c.ruc_emisor and not kb.cuenta_bloqueada(p.cuenta, reglas):
+                    self.db.aprender(lote.ruc, p.c.ruc_emisor, p.concepto or (pcge.familia_por_prefijo(p.cuenta) or {}).get('prefijo', p.cuenta[:3]),
+                                     p.cuenta, origen='revisado', mes=lote.periodo)
+            else:
+                p.revisado = False
+                p.confianza = p.confianza_original if p.confianza_original is not None else p.confianza
+            n += 1
+        return n
+
     def corregir_glosa(self, lote: Lote, pid: str, glosa: str, ascii_estricto: bool = True):
         """La persona editó la glosa en la tabla: se limpia igual que las automáticas y se da por buena."""
         from .texto import normalizar
@@ -392,6 +416,6 @@ class Servicio:
     def confirmar_lote(self, lote: Lote):
         """Al descargar: todo lo aceptado sin cambios también refuerza la memoria (proveedor+concepto)."""
         for p in lote.propuestas:
-            if p.estado == 'ok' and p.cuenta and p.c.ruc_emisor and p.fuente not in ('manual', 'regla') \
+            if p.estado == 'ok' and p.cuenta and p.c.ruc_emisor and p.fuente not in ('manual', 'regla') and not p.revisado \
                     and not kb.cuenta_bloqueada(p.cuenta, self.db.reglas(lote.ruc)):
                 self.db.aprender(lote.ruc, p.c.ruc_emisor, p.concepto, p.cuenta, origen='confirmado', mes=lote.periodo)

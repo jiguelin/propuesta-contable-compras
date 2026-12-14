@@ -381,7 +381,7 @@ filtro = st.radio('Mostrar', ['Todos', 'Solo con observaciones', 'Solo 🔴/🟡
 
 def _fila(p):
     c = p.c
-    return {'id': p.id, '': p.semaforo, 'Origen': 'Excel' if es_de_excel(c) else 'XML', 'Conf.': p.confianza if p.estado in ('ok', 'revisar') else float('nan'), 'Fecha': c.fecha_emision,
+    return {'id': p.id, '': p.semaforo, 'OK': p.revisado, 'Origen': 'Excel' if es_de_excel(c) else 'XML', 'Conf.': p.confianza if p.estado in ('ok', 'revisar') else float('nan'), 'Fecha': c.fecha_emision,
             'Comprobante': c.serie_numero or c.archivo[:30], 'Proveedor': c.nombre_emisor[:45] or (p.motivo[:45] if p.estado != 'ok' else ''), 'Mon.': c.moneda_codigo, 'Total': float(c.importe_total),
             'Descripción': (limpiar(c.lineas[0].descripcion, glosa_ascii, 60) + (' …' if len(c.lineas) > 1 else '')) if c.lineas else '',
             'TC': float(p.tc) if p.tc else float('nan'), 'Cuenta': p.cuenta, 'Cuenta (descripción)': p.cuenta_desc[:45], 'Fuente': p.fuente,
@@ -422,6 +422,8 @@ else:
         column_config={
             'id': None,
             '': st.column_config.TextColumn('', width='small'),
+            'OK': st.column_config.CheckboxColumn('✔', width='small', help='Marque si revisó la cuenta y está bien: pasa a 🟢 100 % '
+                                                                          'y el sistema lo recuerda para este proveedor.'),
             'Conf.': st.column_config.NumberColumn('Conf. %', width='small'),
             'Total': st.column_config.NumberColumn('Total', format='%.2f'),
             'TC': st.column_config.NumberColumn('TC', format='%.4f', width='small'),
@@ -433,13 +435,15 @@ else:
             'Alertas': st.column_config.TextColumn('Alertas', width='large'),
             'Por qué': st.column_config.TextColumn('Por qué', width='large'),
         },
-        disabled=[c for c in df.columns if c not in ('Cuenta', 'Glosa')], key=f'editor_{filtro}_{lote.generado.timestamp()}')
+        disabled=[c for c in df.columns if c not in ('Cuenta', 'Glosa', 'OK')], key=f'editor_{filtro}_{lote.generado.timestamp()}_{ss.get("rev_v", 0)}')
 
-    cambios, cambios_glosa = 0, 0
+    cambios, cambios_glosa, marcas = 0, 0, 0
     for _, row in editado.iterrows():
         p = lote.por_id(row['id'])
         if not p:
             continue
+        if bool(row['OK']) != p.revisado and p.estado in ('ok', 'revisar') and p.cuenta:
+            marcas += S.marcar_revisado(lote, [row['id']], bool(row['OK']))
         nueva = str(row['Cuenta'] or '').strip()
         if nueva != (p.cuenta or ''):
             if plan and nueva and not plan.existe(nueva):
@@ -450,12 +454,29 @@ else:
         if glosa_nueva != (p.glosa or ''):
             S.corregir_glosa(lote, row['id'], glosa_nueva, glosa_ascii)
             cambios_glosa += 1
+    if marcas:
+        st.rerun()
     if cambios or cambios_glosa:
         if cambios:
             st.success(f'{cambios} cuenta(s) corregida(s) y aprendida(s) para la próxima vez.')
         if cambios_glosa:
             st.success(f'{cambios_glosa} glosa(s) corregida(s).')
         st.rerun()
+
+    # aprobar varias a la vez: las que se están mostrando con el filtro actual
+    _pend = [p.id for p in props if p.estado in ('ok', 'revisar') and p.cuenta and not p.revisado]
+    _hechas = [p.id for p in props if p.revisado]
+    b1, b2 = st.columns([3, 2])
+    if _pend and b1.button(f'✔ Marcar como revisadas las {len(_pend)} que se muestran (cuenta correcta → 🟢 100 %)', use_container_width=True):
+        S.marcar_revisado(lote, _pend, True)
+        ss.rev_v = ss.get('rev_v', 0) + 1
+        st.rerun()
+    if _hechas and b2.button(f'↩ Quitar la marca a las {len(_hechas)} que se muestran', use_container_width=True):
+        S.marcar_revisado(lote, _hechas, False)
+        ss.rev_v = ss.get('rev_v', 0) + 1
+        st.rerun()
+    st.caption('Individual: marque la casilla ✔ de la fila. Varias: elija el filtro (por ejemplo "Solo 🔴/🟡"), revise y use el botón. '
+               'Lo aprobado se recuerda por proveedor, así el próximo mes esas facturas ya salen en verde.')
 
     # ayuda para buscar cuentas del plan
     if plan:

@@ -283,3 +283,20 @@ def test_memoria_lo_reciente_pesa_mas(tmp_path):
     s.db.reemplazar_historial('20611889683', filas, {'2026-09'})
     s.db.reemplazar_historial('20611889683', filas, {'2026-09'})
     assert s.db.memoria_proveedor('20611889683', '20888888888')[0]['veces'] == 3
+
+
+def test_marcar_revisado_pasa_a_verde_y_aprende(tmp_path):
+    """Revisar y aprobar sin cambiar la cuenta: 🟢 100 %, se recuerda por proveedor y se puede deshacer."""
+    s = Servicio(ruta_db=tmp_path / 'p.db')
+    s.registrar_empresa('20611889683', 'ALQUMIN EIRL', plan_minimo())
+    xml = (DATOS / '20100000002-01-F001-000777.xml').read_bytes()
+    lote = s.procesar('20611889683', [('a.xml', xml)], cuenta_haber='4212', usar_ia=False)
+    p = lote.propuestas[0]
+    cuenta, conf = p.cuenta, p.confianza
+    antes = sum(m['veces'] for m in s.db.memoria_proveedor('20611889683', p.c.ruc_emisor))
+    assert s.marcar_revisado(lote, [p.id]) == 1
+    assert p.revisado and p.confianza == 100 and p.semaforo == '🟢' and p.cuenta == cuenta
+    assert sum(m['veces'] for m in s.db.memoria_proveedor('20611889683', p.c.ruc_emisor)) == antes + 1
+    assert s.marcar_revisado(lote, [p.id]) == 0                     # marcar dos veces no cuenta doble
+    s.marcar_revisado(lote, [p.id], False)
+    assert not p.revisado and p.confianza == conf

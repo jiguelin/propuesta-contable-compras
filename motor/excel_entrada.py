@@ -157,6 +157,7 @@ def comprobante_desde_fila(f: dict) -> Comprobante:
         c.cuotas = [{'cuota': 'Cuota001', 'monto': c.importe_total, 'vence': c.fecha_vencimiento}]
     if f['ref_serie'] or f['ref_numero']:         # NC / ND: documento de referencia
         c.doc_referencia = f'{f["ref_serie"]}-{f["ref_numero"]}'
+        c.ref_tipo, c.ref_fecha = f['ref_tipo'], f['ref_fecha']
     if f['det_constancia']:                       # detracción solo si el Excel trae la constancia
         c.tiene_detraccion = True
 

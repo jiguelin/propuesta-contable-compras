@@ -353,3 +353,47 @@ def test_clasificacion_av_solo_si_se_pide(tmp_path):
     assert lote.propuestas[0].av and av() in (None, '')
     lote.con_clasificacion = True
     assert str(av()) == str(lote.propuestas[0].av)
+
+
+def _nota_credito_xml(ref: str, con_fecha_ref: str = '') -> bytes:
+    """NC armada a partir de la factura de prueba F001-000777 (mismo proveedor), que modifica `ref`."""
+    s = (DATOS / '20100000002-01-F001-000777.xml').read_text(encoding='utf-8')
+    s = re.sub(r'<cbc:InvoiceTypeCode[^>]*>[^<]*</cbc:InvoiceTypeCode>', '', s)
+    s = s.replace('urn:oasis:names:specification:ubl:schema:xsd:Invoice-2', 'urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2')
+    s = s.replace('<Invoice', '<CreditNote').replace('</Invoice>', '</CreditNote>')
+    s = s.replace('InvoiceLine', 'CreditNoteLine').replace('InvoicedQuantity', 'CreditedQuantity')
+    s = s.replace('<cbc:ID>F001-000777</cbc:ID>', '<cbc:ID>FC01-000055</cbc:ID>', 1)
+    fecha = f'<cbc:IssueDate>{con_fecha_ref}</cbc:IssueDate>' if con_fecha_ref else ''
+    bref = (f'<cac:DiscrepancyResponse><cbc:ReferenceID>{ref}</cbc:ReferenceID><cbc:ResponseCode>07</cbc:ResponseCode>'
+            f'<cbc:Description>DEVOLUCION</cbc:Description></cac:DiscrepancyResponse>'
+            f'<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>{ref}</cbc:ID>{fecha}'
+            f'<cbc:DocumentTypeCode>01</cbc:DocumentTypeCode></cac:InvoiceDocumentReference></cac:BillingReference>')
+    s = s.replace('<cac:Signature>', bref + '<cac:Signature>', 1) if '<cac:Signature>' in s else s.replace('<cac:AccountingSupplierParty>', bref + '<cac:AccountingSupplierParty>', 1)
+    return s.encode()
+
+
+def test_notas_solo_con_referencia_completa(tmp_path):
+    """NC/ND: entran si se conoce fecha, tipo, serie y número del comprobante que modifican; si no, quedan fuera
+    (se registran aparte) salvo con la opción de incluirlas."""
+    from motor.excel_newcontasis import fila_newcontasis
+    s = Servicio(ruta_db=tmp_path / 'p.db')
+    s.registrar_empresa('20611889683', 'ALQUMIN EIRL', plan_minimo())
+    fac = (DATOS / '20100000002-01-F001-000777.xml').read_bytes()
+    # 1) la factura original viene en el mismo lote: se toma su fecha → entra, con X–AA completas
+    lote = s.procesar('20611889683', [('f.xml', fac), ('nc.xml', _nota_credito_xml('F001-000777'))], cuenta_haber='4212', usar_ia=False)
+    nc = next(p for p in lote.propuestas if p.c.tipo_codigo == '07')
+    f_orig = next(p for p in lote.propuestas if p.c.tipo_codigo == '01').c.fecha_emision
+    assert nc.estado in ('ok', 'revisar') and nc.c.ref_fecha == f_orig
+    fila = fila_newcontasis(nc, '4212')
+    assert fila[23] is not None and fila[24] == '01' and fila[25] == 'F001'
+    # 2) sin la factura en el lote ni fecha en el XML: fuera de la propuesta
+    lote = s.procesar('20611889683', [('nc.xml', _nota_credito_xml('F001-000999'))], cuenta_haber='4212', usar_ia=False)
+    nc = lote.propuestas[0]
+    assert nc.estado == 'excluido' and 'fecha' in nc.motivo
+    # 3) con la fecha en el propio XML: entra
+    lote = s.procesar('20611889683', [('nc.xml', _nota_credito_xml('F001-000999', '2026-04-30'))], cuenta_haber='4212', usar_ia=False)
+    assert lote.propuestas[0].estado in ('ok', 'revisar')
+    # 4) con la opción de incluirlas: entra con aviso
+    lote = s.procesar('20611889683', [('nc.xml', _nota_credito_xml('F001-000999'))], cuenta_haber='4212', usar_ia=False,
+                      incluir_notas_sin_ref=True)
+    assert lote.propuestas[0].estado in ('ok', 'revisar') and any('complételos' in a for a in lote.propuestas[0].alertas)

@@ -178,7 +178,9 @@ class Comprobante:
     excel: dict = field(default_factory=dict)
     aviso_excel: str = ''
     es_cdr: bool = False           # el archivo era la constancia de SUNAT (CDR), no el comprobante          # el Excel trae otro total para este mismo comprobante
-    doc_referencia: str = ''      # NC/ND: comprobante afectado
+    doc_referencia: str = ''      # NC/ND: comprobante afectado (serie-número)
+    ref_tipo: str = ''            # NC/ND: tipo del comprobante afectado (01, 03…)
+    ref_fecha: str = ''           # NC/ND: fecha de emisión del comprobante afectado (YYYY-MM-DD)
     motivo_referencia: str = ''
     guias: List[str] = field(default_factory=list)
     observaciones: List[str] = field(default_factory=list)
@@ -360,6 +362,8 @@ def parse_xml(path: Path) -> Comprobante:
             c.guias.append(g.text.strip())
     if raiz in ('CreditNote', 'DebitNote'):
         c.doc_referencia = _txt(root, './cac:BillingReference/cac:InvoiceDocumentReference/cbc:ID')
+        c.ref_tipo = _txt(root, './cac:BillingReference/cac:InvoiceDocumentReference/cbc:DocumentTypeCode')
+        c.ref_fecha = _txt(root, './cac:BillingReference/cac:InvoiceDocumentReference/cbc:IssueDate')
         c.motivo_referencia = _txt(root, './cac:DiscrepancyResponse/cbc:Description')
         if not c.tipo_operacion:
             c.tipo_operacion = _txt(root, './cac:DiscrepancyResponse/cbc:ResponseCode')

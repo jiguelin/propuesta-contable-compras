@@ -161,6 +161,16 @@ Sin API key la app funciona igual (solo reglas + plan + memoria).
   no lo duplica. Correcciones y confirmaciones cuentan en el mes del lote. Lo aprendido antes se migra al mes de su último
   uso. Las reglas contables siguen mandando sobre la memoria.
 
+## Novedades v0.3.14 — notas de crédito/débito solo con referencia completa
+
+- Contasis necesita, en X–AA, la **fecha, tipo, serie y número del comprobante que modifica** la nota.
+  - Fuentes: el XML de la nota (ahora también se leen su tipo y su fecha), el Excel del descargador (X–AA) o la factura
+    original si vino en el mismo lote. Antes la fecha (X) salía siempre vacía.
+  - **Con todos esos datos** la nota entra en la propuesta y el Excel lleva X–AA completas.
+  - **Si falta algo**, queda en "Excluidos" con el motivo (qué falta y la factura sugerida) y se registra aparte.
+- Opción **"Incluir notas de crédito/débito sin referencia completa"** (apagada): entran igual, con aviso de completar los
+  datos en Contasis. Requiere volver a generar.
+
 ## Novedades v0.3.13 — clasificación de bienes (AV) opcional
 
 - Por defecto la columna **AV** (clasificación de bienes y servicios) del Excel para importar sale **vacía**.

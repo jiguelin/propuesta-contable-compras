@@ -384,12 +384,12 @@ st.markdown('<div class="paso">Revise y corrija la cuenta directamente en la tab
 buscar = st.text_input('🔎 Buscar (RUC, proveedor, serie-número, importe, ítem, cuenta o su descripción)', key='buscar',
                        placeholder='ej. LIMA EXPRESA · 20100000002 · F255-04546768 · 6315094 · peaje',
                        help='Busca en todas las propuestas, sin importar el filtro de abajo. Varias palabras: deben estar todas.')
-filtro = st.radio('Mostrar', ['Todos', 'Solo con observaciones', 'Solo 🔴/🟡', 'Con detracción', 'Posibles activos fijos', 'Glosa reparada', 'IGV ≠ 18%', 'Sin XML (Excel)', 'Dólares', 'Excluidos'], horizontal=True, label_visibility='collapsed')
+filtro = st.radio('Mostrar', ['Todos', 'Solo con observaciones', 'Solo 🔴/🟡', 'Solo 🟡', 'Solo 🔴', 'Con detracción', 'Posibles activos fijos', 'Glosa reparada', 'IGV ≠ 18%', 'Sin XML (Excel)', 'Dólares', 'Excluidos'], horizontal=True, label_visibility='collapsed')
 
 
 def _fila(p):
     c = p.c
-    return {'id': p.id, '': p.semaforo, 'OK': p.revisado, 'Origen': 'Excel' if es_de_excel(c) else 'XML', 'Conf.': p.confianza if p.estado in ('ok', 'revisar') else float('nan'), 'Fecha': c.fecha_emision,
+    return {'id': p.id, 'Sel': p.id in ss.setdefault('sel', set()), '': p.semaforo, 'OK': p.revisado, 'Origen': 'Excel' if es_de_excel(c) else 'XML', 'Conf.': p.confianza if p.estado in ('ok', 'revisar') else float('nan'), 'Fecha': c.fecha_emision,
             'Comprobante': c.serie_numero or c.archivo[:30], 'Proveedor': c.nombre_emisor[:45] or (p.motivo[:45] if p.estado != 'ok' else ''), 'Mon.': c.moneda_codigo, 'Total': float(c.importe_total),
             'Descripción': (limpiar(c.lineas[0].descripcion, glosa_ascii, 60) + (' …' if len(c.lineas) > 1 else '')) if c.lineas else '',
             'TC': float(p.tc) if p.tc else float('nan'), 'Cuenta': p.cuenta, 'Cuenta (descripción)': p.cuenta_desc[:45], 'Fuente': p.fuente,
@@ -406,6 +406,10 @@ if filtro == 'Solo con observaciones':
     props = [p for p in props if p.alertas or p.estado == 'revisar']
 elif filtro == 'Solo 🔴/🟡':
     props = [p for p in props if p.semaforo in ('🔴', '🟡')]
+elif filtro == 'Solo 🟡':
+    props = [p for p in props if p.semaforo == '🟡']
+elif filtro == 'Solo 🔴':
+    props = [p for p in props if p.semaforo == '🔴']
 elif filtro == 'Con detracción':
     props = [p for p in props if p.c.tiene_detraccion or p.det_constancia]
 elif filtro == 'Posibles activos fijos':
@@ -445,6 +449,40 @@ def etiqueta_cuenta(codigo) -> str:
 ops_cuenta = [c.codigo for c in plan.hojas()] if plan else []
 ops_cuenta += sorted({p.cuenta for p in props if p.cuenta} - set(ops_cuenta))
 
+# ---- aprobar en bloque (arriba de la tabla, para que se vea sin bajar) ----
+ss.setdefault('sel', set())
+_aprobables = [p.id for p in props if p.estado in ('ok', 'revisar') and p.cuenta and not p.revisado]
+_sel_vis = [i for i in _aprobables if i in ss.sel]
+_hechas = [p.id for p in props if p.revisado]
+if _aprobables or _hechas:
+    with st.container(border=True):
+        st.markdown('**Aprobar en bloque** — revise las cuentas y apruebe varias a la vez: pasan a 🟢 100 % y se recuerdan por proveedor.')
+        a1, a2, a3, a4 = st.columns([3, 3, 2, 2])
+        if _aprobables and a1.button(f'✔ Aprobar TODAS las {len(_aprobables)} que se muestran', type='primary', use_container_width=True,
+                                     help='Todas las filas visibles con el filtro y la búsqueda actuales (las que tienen cuenta).'):
+            S.marcar_revisado(lote, _aprobables, True)
+            ss.sel.clear()
+            ss.rev_v = ss.get('rev_v', 0) + 1
+            st.rerun()
+        if a2.button(f'✔ Aprobar las {len(_sel_vis)} seleccionadas', disabled=not _sel_vis, use_container_width=True,
+                     help='Marque la casilla "Sel" de las filas que quiera aprobar.'):
+            S.marcar_revisado(lote, _sel_vis, True)
+            ss.sel.clear()
+            ss.rev_v = ss.get('rev_v', 0) + 1
+            st.rerun()
+        if a3.button('☐ Quitar selección', disabled=not ss.sel, use_container_width=True):
+            ss.sel.clear()
+            ss.rev_v = ss.get('rev_v', 0) + 1
+            st.rerun()
+        if _hechas and a4.button(f'↩ Desaprobar {len(_hechas)}', use_container_width=True,
+                                 help='Quita la marca de aprobado a las filas visibles y les devuelve su confianza.'):
+            S.marcar_revisado(lote, _hechas, False)
+            ss.rev_v = ss.get('rev_v', 0) + 1
+            st.rerun()
+        st.caption('Todo de una pasada: filtro "Todos" o "Solo 🔴/🟡" → Aprobar TODAS. Un bloque: use el filtro o el buscador '
+                   '(p. ej. un proveedor) → Aprobar TODAS, o marque "Sel" en las filas → Aprobar las seleccionadas. '
+                   'Una sola: casilla ✔ de la fila.')
+
 df = pd.DataFrame([_fila(p) for p in props])
 if df.empty:
     st.info('Nada que mostrar con este filtro.')
@@ -453,6 +491,7 @@ else:
         df, hide_index=True, use_container_width=True, height=min(600, 60 + 35 * len(df)),
         column_config={
             'id': None,
+            'Sel': st.column_config.CheckboxColumn('Sel', width='small', help='Seleccionar para "Aprobar las seleccionadas".'),
             '': st.column_config.TextColumn('', width='small'),
             'OK': st.column_config.CheckboxColumn('✔', width='small', help='Marque si revisó la cuenta y está bien: pasa a 🟢 100 % '
                                                                           'y el sistema lo recuerda para este proveedor.'),
@@ -471,13 +510,16 @@ else:
             'Alertas': st.column_config.TextColumn('Alertas', width='large'),
             'Por qué': st.column_config.TextColumn('Por qué', width='large'),
         },
-        disabled=[c for c in df.columns if c not in ('Cuenta', 'Glosa', 'OK')], key=f'editor_{filtro}_{buscar.strip().upper()}_{lote.generado.timestamp()}_{ss.get("rev_v", 0)}')
+        disabled=[c for c in df.columns if c not in ('Cuenta', 'Glosa', 'OK', 'Sel')], key=f'editor_{filtro}_{buscar.strip().upper()}_{lote.generado.timestamp()}_{ss.get("rev_v", 0)}')
 
     cambios, cambios_glosa, marcas = 0, 0, 0
     for _, row in editado.iterrows():
         p = lote.por_id(row['id'])
         if not p:
             continue
+        if bool(row['Sel']) != (row['id'] in ss.sel):
+            (ss.sel.add if row['Sel'] else ss.sel.discard)(row['id'])
+            marcas += 1
         if bool(row['OK']) != p.revisado and p.estado in ('ok', 'revisar') and p.cuenta:
             marcas += S.marcar_revisado(lote, [row['id']], bool(row['OK']))
         nueva = str(row['Cuenta'] or '').strip()
@@ -498,21 +540,6 @@ else:
         if cambios_glosa:
             st.success(f'{cambios_glosa} glosa(s) corregida(s).')
         st.rerun()
-
-    # aprobar varias a la vez: las que se están mostrando con el filtro actual
-    _pend = [p.id for p in props if p.estado in ('ok', 'revisar') and p.cuenta and not p.revisado]
-    _hechas = [p.id for p in props if p.revisado]
-    b1, b2 = st.columns([3, 2])
-    if _pend and b1.button(f'✔ Marcar como revisadas las {len(_pend)} que se muestran (cuenta correcta → 🟢 100 %)', use_container_width=True):
-        S.marcar_revisado(lote, _pend, True)
-        ss.rev_v = ss.get('rev_v', 0) + 1
-        st.rerun()
-    if _hechas and b2.button(f'↩ Quitar la marca a las {len(_hechas)} que se muestran', use_container_width=True):
-        S.marcar_revisado(lote, _hechas, False)
-        ss.rev_v = ss.get('rev_v', 0) + 1
-        st.rerun()
-    st.caption('Individual: marque la casilla ✔ de la fila. Varias: elija el filtro (por ejemplo "Solo 🔴/🟡"), revise y use el botón. '
-               'Lo aprobado se recuerda por proveedor, así el próximo mes esas facturas ya salen en verde.')
 
     # ayuda para buscar cuentas del plan
     if plan:

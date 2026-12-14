@@ -161,6 +161,14 @@ Sin API key la app funciona igual (solo reglas + plan + memoria).
   no lo duplica. Correcciones y confirmaciones cuentan en el mes del lote. Lo aprendido antes se migra al mes de su último
   uso. Las reglas contables siguen mandando sobre la memoria.
 
+## Novedades v0.3.12 — cambiar la cuenta en bloque
+
+- En el recuadro de acciones en bloque: **"Cambiar la cuenta en bloque"**, una lista con las cuentas de último nivel del
+  plan (se escribe el código o parte del nombre). Luego **"✏️ Poner en las N que se muestran"** (filtro + búsqueda) o
+  **"✏️ Poner en las k seleccionadas"** (casilla Sel).
+- Cada una queda como corrección (🟢 100 %) y se recuerda por proveedor, igual que al cambiarla fila por fila. Si la
+  cuenta está bloqueada por una regla, se avisa y no se guarda en la memoria.
+
 ## Novedades v0.3.11 — aprobar en bloque, arriba de la tabla
 
 - El recuadro **"Aprobar en bloque"** queda encima de la tabla (antes los botones estaban debajo y no se veían):

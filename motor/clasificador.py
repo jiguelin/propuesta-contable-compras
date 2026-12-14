@@ -57,6 +57,8 @@ class Propuesta:
     det_constancia: str = ''
     det_fecha: object = None
     det_monto: float = 0.0          # monto depositado según la constancia (si se cruzó)
+    revisado: bool = False          # la persona revisó la cuenta y la aprobó tal cual (→ 🟢 100 %)
+    confianza_original: int | None = None
 
     @property
     def semaforo(self) -> str:

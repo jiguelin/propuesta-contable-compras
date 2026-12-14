@@ -131,6 +131,7 @@ class Lote:
     generado: datetime = field(default_factory=datetime.now)
     usd_en_soles: bool = True
     cuenta_percepcion: str = '40113'
+    con_clasificacion: bool = False      # columna AV (clasificación de bienes y servicios): vacía salvo que se pida
     constancias_sin_factura: list = field(default_factory=list)
     n_constancias: int = 0
     n_xml: int = 0
@@ -156,11 +157,11 @@ class Lote:
 
     def excel_importacion(self, con_cabecera: bool = False) -> bytes:
         return generar_excel_importacion(self.propuestas, self.cuenta_haber, con_cabecera=con_cabecera, usd_en_soles=self.usd_en_soles,
-                                         cuenta_percepcion=self.cuenta_percepcion)
+                                         cuenta_percepcion=self.cuenta_percepcion, con_clasificacion=self.con_clasificacion)
 
     def excel_revision(self) -> bytes:
         return generar_excel_revision(self.propuestas, self.cuenta_haber, self.empresa, self.periodo, usd_en_soles=self.usd_en_soles,
-                                      cuenta_percepcion=self.cuenta_percepcion)
+                                      cuenta_percepcion=self.cuenta_percepcion, con_clasificacion=self.con_clasificacion)
 
     def reporte_txt(self) -> str:
         return generar_reporte_txt(self.propuestas, self.empresa, self.ruc, self.periodo, self.cuenta_haber, self.alerta_monto, self.tc_meses, self.constancias_sin_factura, self.n_constancias)

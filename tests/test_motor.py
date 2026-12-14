@@ -342,3 +342,14 @@ def test_cdr_en_lugar_de_la_factura(tmp_path):
     lote = s.procesar('20611889683', [('cdr.xml', _CDR.encode()), ('resultado.xlsx', excel)], cuenta_haber='4212', usar_ia=False)
     assert lote.faltan_xml == [] and len(lote.propuestas) == 1
     assert lote.propuestas[0].c.origen == 'excel' and float(lote.propuestas[0].c.importe_total) == 50.0
+
+
+def test_clasificacion_av_solo_si_se_pide(tmp_path):
+    """Columna AV (clasificación de bienes y servicios): vacía por defecto; llena solo con la opción."""
+    s = Servicio(ruta_db=tmp_path / 'p.db')
+    s.registrar_empresa('20611889683', 'ALQUMIN EIRL', plan_minimo())
+    lote = s.procesar('20611889683', [('a.xml', (DATOS / '20100000002-01-F001-000777.xml').read_bytes())], cuenta_haber='4212', usar_ia=False)
+    av = lambda: openpyxl.load_workbook(io.BytesIO(lote.excel_importacion())).active.cell(1, 48).value
+    assert lote.propuestas[0].av and av() in (None, '')
+    lote.con_clasificacion = True
+    assert str(av()) == str(lote.propuestas[0].av)

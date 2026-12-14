@@ -194,9 +194,9 @@ class Memoria:
         return HistorialTC(list(self._cache['tc']))
 
     # ---------------- aprendizaje (memoria proveedor + concepto) ----------------
-    # Cada uso se guarda con su MES. Al consultar, lo reciente pesa más: el mes más reciente de la empresa vale 1,
-    # el anterior 0.6, el otro 0.36… (PESO_MES ** meses atrás), como en el app de Ralumin. Así, si un proveedor se
-    # registró mal mucho tiempo y en los últimos meses se corrigió, gana lo corregido. Las reglas contables siguen
+    # Cada uso se guarda con su MES. Desde v0.3.7 siempre gana la cuenta del MES MÁS RECIENTE (ver _orden); el peso
+    # 0.6 ** meses atrás solo desempata. Así, si un proveedor se registró mal mucho tiempo y el último mes se corrigió,
+    # gana lo corregido aunque lo antiguo tenga muchos más usos. Las reglas contables siguen
     # mandando sobre la memoria (eso lo decide el clasificador).
     PESO_MES = 0.6
     PESO_SIN_FECHA = 0.1
@@ -252,11 +252,18 @@ class Memoria:
         for r in self.cx.execute(q, args):
             k = (r['ruc_proveedor'], r['concepto'], r['cuenta'])
             a = acc.setdefault(k, {'ruc_proveedor': k[0], 'concepto': k[1], 'cuenta': k[2], 'veces': 0.0, 'peso': 0.0,
-                                   'ultima': '', 'origen': ''})
+                                   'ultima': '', 'origen': '', 'mes_fiable': '', 'veces_mes': 0.0})
             a['veces'] += r['veces']
             a['peso'] += r['veces'] * self.peso(r['mes'], mes_ref)
             if r['mes'] >= a['ultima']:
                 a['ultima'], a['origen'] = r['mes'], r['origen']
+            # mes más reciente "fiable": Diario, correcciones y revisiones de la persona. Las propuestas aceptadas sin
+            # revisar al descargar ('confirmado') suman peso pero no deciden cuál es el mes más reciente.
+            if r['origen'] != 'confirmado':
+                if r['mes'] > a['mes_fiable']:
+                    a['mes_fiable'], a['veces_mes'] = r['mes'], r['veces']
+                elif r['mes'] == a['mes_fiable']:
+                    a['veces_mes'] += r['veces']
         out = []
         for a in acc.values():
             a['veces'] = int(round(a['veces'])) or 1
@@ -264,12 +271,20 @@ class Memoria:
             out.append(a)
         return out
 
+    @staticmethod
+    def _orden(a: dict) -> tuple:
+        """Siempre manda el MES MÁS RECIENTE (la contabilidad del último mes es la mejor revisada): primero la cuenta
+        usada en el mes más reciente del Diario o corregida/revisada por la persona; dentro de ese mes, la más usada;
+        luego el peso por antigüedad. Sin fecha ('') va al final."""
+        return (a['mes_fiable'], a['veces_mes'], a['peso'], a['veces'])
+
     def memoria_proveedor(self, ruc: str, ruc_proveedor: str) -> list[dict]:
-        """[{concepto, cuenta, veces, peso, ultima (mes), origen}] ordenado por PESO (lo reciente primero), luego veces."""
-        return sorted(self._agregado(ruc, ruc_proveedor), key=lambda a: (-a['peso'], -a['veces'], a['cuenta']))
+        """[{concepto, cuenta, veces, peso, ultima (mes), origen, mes_fiable}] — gana la cuenta del mes más reciente."""
+        return sorted(sorted(self._agregado(ruc, ruc_proveedor), key=lambda a: a['cuenta']), key=self._orden, reverse=True)
 
     def memoria_completa(self, ruc: str) -> list[dict]:
-        return sorted(self._agregado(ruc), key=lambda a: (a['ruc_proveedor'], -a['peso'], -a['veces']))
+        out = sorted(sorted(self._agregado(ruc), key=lambda a: a['cuenta']), key=self._orden, reverse=True)
+        return sorted(out, key=lambda a: a['ruc_proveedor'])
 
     def olvidar(self, ruc: str, ruc_proveedor: str | None = None):
         for t in ('aprendizaje', 'aprendizaje_mes'):

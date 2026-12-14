@@ -14,6 +14,29 @@ from datetime import datetime
 import pandas as pd
 import streamlit as st
 
+# ---- Streamlit Cloud actualiza el código al unir un cambio sin reiniciar Python: app.py se vuelve a leer, pero el
+# "motor" ya importado se queda en la versión anterior (error típico: "got an unexpected keyword argument"). Si los
+# archivos del motor cambiaron desde que se cargaron, se descargan y se vuelven a importar aquí mismo.
+import sys
+from pathlib import Path
+
+
+def _firma_motor() -> tuple:
+    d = Path(__file__).resolve().parent / 'motor'
+    return tuple(sorted((f.name, f.stat().st_mtime_ns, f.stat().st_size) for f in d.glob('*.py')))
+
+
+_motor_cargado = sys.modules.get('motor')
+if _motor_cargado is not None and getattr(_motor_cargado, '_firma', None) != _firma_motor():
+    for _k in [k for k in sys.modules if k == 'motor' or k.startswith('motor.')]:
+        del sys.modules[_k]
+    st.cache_resource.clear()
+    st.cache_data.clear()
+    if st.session_state.pop('lote', None) is not None:
+        st.session_state['aviso_actualizado'] = True
+import motor as _motor  # noqa: E402
+_motor._firma = _firma_motor()
+
 from motor import __version__
 from motor.reglas import Regla
 from motor.texto import limpiar
@@ -65,6 +88,8 @@ except Exception as ex:
              'completa, entre comillas y empiece con postgresql://. Si acaba de crearla, espere unos segundos y recargue.')
     st.caption(str(ex)[:300])
     st.stop()
+if st.session_state.pop('aviso_actualizado', False):
+    st.info('🔄 El app se actualizó a una versión nueva. Vuelva a generar la propuesta (los datos guardados no se perdieron).')
 if S.db.copiados:
     st.toast('Primera vez con Postgres: se copiaron los datos guardados antes (' +
              ', '.join(f'{t} {n}' for t, n in S.db.copiados.items()) + ').')

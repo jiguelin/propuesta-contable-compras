@@ -21,6 +21,7 @@ from . import pcge, reglas as kb
 from .clasificador import Contexto, Propuesta, procesar_lote, resumen
 from .detracciones import Constancia, cruzar, leer_constancias
 from .excel_entrada import clave, comprobante_desde_fila, es_de_excel, es_excel, leer_excel_compras
+from .sire_entrada import es_sire, leer_propuesta_sire
 from .excel_newcontasis import generar_excel_importacion, generar_excel_revision, importe_percepcion
 from .historial import ResumenHistorial, leer_historial_excel
 from .ia import crear_ia
@@ -31,9 +32,10 @@ from .tipo_cambio import leer_pdf_sunat, leer_tabla
 from .xml_parser import Comprobante, parse_xml_bytes
 
 
-def separar_archivos(archivos: list[tuple[str, bytes]]) -> tuple[list[tuple[str, bytes]], list[tuple[str, bytes]]]:
-    """Acepta .xml, .xlsx y .zip (con carpetas, que pueden traer XML y Excel). Devuelve (xmls, excels)."""
-    xmls, excels = [], []
+def separar_archivos(archivos: list[tuple[str, bytes]]) -> tuple[list, list, list]:
+    """Acepta .xml, .xlsx, el .txt de la propuesta del SIRE y .zip (con carpetas, que pueden traer cualquiera de ellos).
+    Devuelve (xmls, excels, sires)."""
+    xmls, excels, sires = [], [], []
 
     def _uno(nombre: str, data: bytes):
         base = nombre.split('/')[-1]
@@ -43,6 +45,8 @@ def separar_archivos(archivos: list[tuple[str, bytes]]) -> tuple[list[tuple[str,
             xmls.append((base, data))
         elif es_excel(base):
             excels.append((base, data))
+        elif es_sire(base, data):
+            sires.append((base, data))
 
     for nombre, data in archivos:
         if nombre.lower().endswith('.zip'):
@@ -52,7 +56,7 @@ def separar_archivos(archivos: list[tuple[str, bytes]]) -> tuple[list[tuple[str,
                         _uno(n, z.read(n))
         else:
             _uno(nombre, data)
-    return xmls, excels
+    return xmls, excels, sires
 
 
 def extraer_xml(archivos: list[tuple[str, bytes]]) -> list[tuple[str, bytes]]:
@@ -68,6 +72,9 @@ class Entrada:
     n_excel: int = 0                 # filas leídas de los Excel
     excel_cubiertos: int = 0         # filas que ya venían por XML (manda el XML)
     excel_completados: int = 0       # filas sin XML que se agregaron
+    n_sire: int = 0                  # filas leídas de la propuesta del SIRE
+    sire_cubiertos: int = 0          # ya venían por XML o por el Excel
+    sire_completados: int = 0        # se agregaron desde el SIRE
     avisos: list[str] = field(default_factory=list)
     filas_cubiertas: dict = field(default_factory=dict)   # clave → fila del Excel de un comprobante que vino por XML
     faltan_xml: list = field(default_factory=list)        # CDR sin su factura: [(ruc, tipo, serie-número, fecha, archivo)]
@@ -77,34 +84,56 @@ class Entrada:
 def leer_entrada(archivos: list[tuple[str, bytes]]) -> Entrada:
     """XML + Excel del descargador. Si un comprobante llegó por las dos vías, MANDA EL XML (trae ítems, referencia
     de la nota de crédito, detracción, percepción, tasa de IGV); del Excel solo se agregan los que faltan."""
-    xmls, excels = separar_archivos(archivos)
+    xmls, excels, sires = separar_archivos(archivos)
     comps = [parse_xml_bytes(b, n) for n, b in xmls]
     e = Entrada(comprobantes=comps, n_xml=len(xmls))
     por_clave = {clave(c.ruc_emisor, c.tipo_codigo, c.serie_numero): c for c in comps if not c.error}
     vistas = set()
-    for nombre, data in excels:
-        filas, avisos = leer_excel_compras(data, nombre)
+    # Excel del descargador primero, luego la propuesta del SIRE: lo que ya llegó por XML (o por una fuente anterior)
+    # no se duplica; solo se agregan los comprobantes que faltan.
+    fuentes = [('excel', 'Excel', f, leer_excel_compras) for f in excels] + [('sire', 'SIRE', f, leer_propuesta_sire) for f in sires]
+    for origen, etiqueta, (nombre, data), leer in fuentes:
+        filas, avisos = leer(data, nombre)
         e.avisos += avisos
         if not filas and not avisos:
-            e.avisos.append(f'{nombre}: no encontré comprobantes (se espera la fecha en la columna A y el tipo en la C).')
+            e.avisos.append(f'{nombre}: no encontré comprobantes.')
         for f in filas:
-            e.n_excel += 1
+            f['origen'] = origen
+            if origen == 'sire':
+                e.n_sire += 1
+            else:
+                e.n_excel += 1
             k = clave(f['ruc'], f['tipo'], f'{f["serie"]}-{f["numero"]}')
             if k in vistas:
-                e.avisos.append(f'{nombre} fila {f["fila"]}: {f["serie"]}-{f["numero"]} de {f["ruc"]} está repetido en el Excel; se tomó una vez.')
+                if origen == 'excel':
+                    e.avisos.append(f'{nombre} fila {f["fila"]}: {f["serie"]}-{f["numero"]} de {f["ruc"]} está repetido en el Excel; se tomó una vez.')
+                ya = next((c for c in e.comprobantes if not c.error and clave(c.ruc_emisor, c.tipo_codigo, c.serie_numero) == k), None)
+                if ya is not None and origen == 'sire' and f.get('periodo'):
+                    ya.periodo_sire = f['periodo']
+                if origen == 'sire':
+                    e.sire_cubiertos += 1
                 continue
             vistas.add(k)
             cx = por_clave.get(k)
             if cx is not None:
-                e.excel_cubiertos += 1
-                e.filas_cubiertas[k] = f
-                tot_excel = f['AC'] if cx.moneda_codigo == 'USD' and f['usd'] else f['S']
-                if cx.moneda_codigo == 'PEN' and abs(float(cx.importe_total) - tot_excel) > 0.05:
-                    cx.aviso_excel = (f'El Excel ({nombre} fila {f["fila"]}) trae total S/ {tot_excel:,.2f} y el XML '
-                                      f'S/ {float(cx.importe_total):,.2f}: se usó el XML; revise cuál es el correcto.')
+                if origen == 'sire':
+                    e.sire_cubiertos += 1
+                    cx.periodo_sire = f.get('periodo', '') or cx.periodo_sire
+                else:
+                    e.excel_cubiertos += 1
+                    e.filas_cubiertas[k] = f
+                tot = f['AC'] if cx.moneda_codigo == 'USD' and f['usd'] else f['S']
+                mon = 'US$' if cx.moneda_codigo == 'USD' and f['usd'] else 'S/'
+                xml_tot = float(cx.importe_total)
+                if (cx.moneda_codigo == 'PEN' or f['usd']) and abs(xml_tot - tot) > 0.05 and not cx.aviso_excel:
+                    cx.aviso_excel = (f'{etiqueta} ({nombre} fila {f["fila"]}) trae total {mon} {tot:,.2f} y el XML '
+                                      f'{mon} {xml_tot:,.2f}: se usó el XML; revise cuál es el correcto.')
                 continue
             e.comprobantes.append(comprobante_desde_fila(f))
-            e.excel_completados += 1
+            if origen == 'sire':
+                e.sire_completados += 1
+            else:
+                e.excel_completados += 1
     # CDR (constancia de SUNAT): si su factura llegó por XML o por el Excel, sobra; si no, falta el XML de esa factura
     reales = {clave(c.ruc_emisor, c.tipo_codigo, c.serie_numero) for c in e.comprobantes if not c.error}
     quedan = []
@@ -139,15 +168,21 @@ class Lote:
     n_excel: int = 0
     excel_cubiertos: int = 0
     excel_completados: int = 0
+    n_sire: int = 0
+    sire_cubiertos: int = 0
+    sire_completados: int = 0
     avisos_entrada: list = field(default_factory=list)
     faltan_xml: list = field(default_factory=list)
 
     @property
     def resumen_entrada(self) -> str:
-        if not self.n_excel:
-            return f'XML: {self.n_xml}'
-        return (f'XML: {self.n_xml} · Excel: {self.n_excel} filas ({self.excel_cubiertos} ya estaban en los XML, '
-                f'{self.excel_completados} completados desde el Excel)')
+        partes = [f'XML: {self.n_xml}']
+        if self.n_excel:
+            partes.append(f'Excel: {self.n_excel} filas ({self.excel_cubiertos} ya estaban en los XML, '
+                          f'{self.excel_completados} completados desde el Excel)')
+        if self.n_sire:
+            partes.append(f'SIRE: {self.n_sire} filas ({self.sire_cubiertos} ya estaban, {self.sire_completados} completados desde el SIRE)')
+        return ' · '.join(partes)
 
     @property
     def resumen(self) -> dict:
@@ -337,7 +372,7 @@ class Servicio:
         cnt = Counter()
         for c in leer_entrada(archivos).comprobantes:
             if not c.error and c.fecha_emision:
-                cnt[c.fecha_emision[:7]] += 1
+                cnt[getattr(c, 'periodo_sire', '') or c.fecha_emision[:7]] += 1
         return dict(sorted(cnt.items()))
 
     def procesar(self, ruc: str, archivos: list[tuple[str, bytes]], cuenta_haber: str | None = None, periodo: str = '',
@@ -367,6 +402,7 @@ class Servicio:
                     alerta_monto=alerta_monto, tc_meses=ctx.tc.meses_cargados() if ctx.tc else [], usd_en_soles=usd_en_soles,
                     cuenta_percepcion=(cuenta_percepcion or '').strip(), n_xml=entrada.n_xml, n_excel=entrada.n_excel,
                     excel_cubiertos=entrada.excel_cubiertos, excel_completados=entrada.excel_completados,
+                    n_sire=entrada.n_sire, sire_cubiertos=entrada.sire_cubiertos, sire_completados=entrada.sire_completados,
                     avisos_entrada=entrada.avisos, faltan_xml=entrada.faltan_xml)
         for p in props:
             c = p.c

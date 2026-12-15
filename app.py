@@ -343,11 +343,12 @@ with c3:
 if (cuenta_haber != emp['cuenta_haber'] or alerta_monto != emp['alerta_monto']) and cuenta_haber:
     S.db.guardar_empresa(ruc, emp['nombre'], cuenta_haber, alerta_monto)
 
-st.markdown('<div class="paso">XML del mes (y el Excel del descargador, si faltan XML)</div>', unsafe_allow_html=True)
-archivos = st.file_uploader('Arrastre los XML, un ZIP y/o el Excel de compras', type=['xml', 'zip', 'xlsx'], accept_multiple_files=True,
-                            label_visibility='collapsed')
-st.caption('Si el descargador no trajo todos los XML, suba también su Excel (resultado_*.xlsx, formato de la plantilla A–AX). '
-           'Lo que llega por las dos vías no se duplica: manda el XML. Del Excel solo se agregan los comprobantes sin XML.')
+st.markdown('<div class="paso">XML del mes (y, si faltan, el Excel del descargador o la propuesta del SIRE)</div>', unsafe_allow_html=True)
+archivos = st.file_uploader('Arrastre los XML, un ZIP, el Excel de compras y/o la propuesta del SIRE', type=['xml', 'zip', 'xlsx', 'txt'],
+                            accept_multiple_files=True, label_visibility='collapsed')
+st.caption('Si faltan XML, suba también el Excel del descargador (resultado_*.xlsx) y/o la propuesta del SIRE de SUNAT '
+           '(el ZIP o el TXT "RUC-fecha-propuesta"). Nada se duplica: manda el XML, luego el Excel y luego el SIRE; '
+           'de cada uno solo se agregan los comprobantes que faltan.')
 
 periodo = ''
 if archivos:
@@ -414,9 +415,9 @@ if lote.faltan_xml:
              '\n\nSuba el XML de la factura (portal del proveedor o SUNAT) o el Excel del descargador, que la completa.')
 for _av in lote.avisos_entrada[:10]:
     st.warning(_av)
-if lote.excel_completados:
-    st.info(f'{lote.excel_completados} comprobante(s) vinieron solo del Excel (sin XML): no traen ítems, así que la cuenta sale del '
-            'historial del proveedor o de su nombre. Revíselos con el filtro "Sin XML (Excel)".')
+if lote.excel_completados or lote.sire_completados:
+    st.info(f'{lote.excel_completados + lote.sire_completados} comprobante(s) vinieron solo del Excel o del SIRE (sin XML): no traen ítems, así que la cuenta sale del '
+            'historial del proveedor o de su nombre. Revíselos con el filtro "Sin XML (Excel/SIRE)".')
 n_red = sum(1 for p in lote.propuestas if p.estado in ('ok', 'revisar') and igv_reducido(p.c))
 if n_red:
     st.info(f'{n_red} factura(s) con IGV distinto del 18 % (restaurantes/hoteles MYPE). Van con su tasa real en la columna AR y Contasis '
@@ -430,12 +431,12 @@ st.markdown('<div class="paso">Revise y corrija la cuenta directamente en la tab
 buscar = st.text_input('🔎 Buscar (RUC, proveedor, serie-número, importe, ítem, cuenta o su descripción)', key='buscar',
                        placeholder='ej. LIMA EXPRESA · 20100000002 · F255-04546768 · 6315094 · peaje',
                        help='Busca en todas las propuestas, sin importar el filtro de abajo. Varias palabras: deben estar todas.')
-filtro = st.radio('Mostrar', ['Todos', 'Solo con observaciones', 'Solo 🔴/🟡', 'Solo 🟡', 'Solo 🔴', 'Solo 🟢', 'Con detracción', 'Posibles activos fijos', 'Glosa reparada', 'IGV ≠ 18%', 'Sin XML (Excel)', 'Dólares', 'Excluidos'], horizontal=True, label_visibility='collapsed')
+filtro = st.radio('Mostrar', ['Todos', 'Solo con observaciones', 'Solo 🔴/🟡', 'Solo 🟡', 'Solo 🔴', 'Solo 🟢', 'Con detracción', 'Posibles activos fijos', 'Glosa reparada', 'IGV ≠ 18%', 'Sin XML (Excel/SIRE)', 'Dólares', 'Excluidos'], horizontal=True, label_visibility='collapsed')
 
 
 def _fila(p):
     c = p.c
-    return {'id': p.id, 'Sel': p.id in ss.setdefault('sel', set()), '': p.semaforo, 'OK': p.revisado, 'Origen': 'Excel' if es_de_excel(c) else 'XML', 'Conf.': p.confianza if p.estado in ('ok', 'revisar') else float('nan'), 'Fecha': c.fecha_emision,
+    return {'id': p.id, 'Sel': p.id in ss.setdefault('sel', set()), '': p.semaforo, 'OK': p.revisado, 'Origen': {'excel': 'Excel', 'sire': 'SIRE'}.get(getattr(c, 'origen', 'xml'), 'XML'), 'Conf.': p.confianza if p.estado in ('ok', 'revisar') else float('nan'), 'Fecha': c.fecha_emision,
             'Comprobante': c.serie_numero or c.archivo[:30], 'Proveedor': c.nombre_emisor[:45] or (p.motivo[:45] if p.estado != 'ok' else ''), 'Mon.': c.moneda_codigo, 'Total': float(c.importe_total),
             'Descripción': (limpiar(c.lineas[0].descripcion, glosa_ascii, 60) + (' …' if len(c.lineas) > 1 else '')) if c.lineas else '',
             'TC': float(p.tc) if p.tc else float('nan'), 'Cuenta': p.cuenta, 'Cuenta (descripción)': p.cuenta_desc[:45], 'Fuente': p.fuente,
@@ -472,7 +473,7 @@ elif filtro == 'Glosa reparada':
     props = [p for p in props if p.glosa_revisar]
 elif filtro == 'IGV ≠ 18%':
     props = [p for p in props if p.estado in ('ok', 'revisar') and igv_reducido(p.c)]
-elif filtro == 'Sin XML (Excel)':
+elif filtro == 'Sin XML (Excel/SIRE)':
     props = [p for p in props if es_de_excel(p.c)]
 elif filtro == 'Dólares':
     props = [p for p in props if p.estado in ('ok', 'revisar') and p.c.moneda_codigo != 'PEN']

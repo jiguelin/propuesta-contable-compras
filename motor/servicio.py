@@ -383,6 +383,12 @@ class Servicio:
                 p.alertas = [a for a in p.alertas if 'tipo de cambio' not in a.lower()]
         _notas_del_excel(props, plan, glosa_ascii)
         _notas_sin_referencia(props, incluir_notas_sin_ref)
+        excluidos = self.db.proveedores_excluidos(ruc)
+        for p in props:
+            if p.estado in ('ok', 'revisar') and p.c.ruc_emisor in excluidos:
+                p.estado_antes, p.motivo_antes = p.estado, p.motivo
+                p.estado, p.excluido_manual = 'excluido', True
+                p.motivo = 'Proveedor excluido siempre en esta empresa (decidido por usted). Se puede quitar en la barra lateral.'
         lote.incluir_notas_sin_ref = incluir_notas_sin_ref
         if constancias:
             lista = leer_constancias(constancias)
@@ -449,6 +455,23 @@ class Servicio:
                 p.estado, p.motivo, p.excluido_manual = p.estado_antes or 'ok', p.motivo_antes, False
                 n += 1
         return n
+
+    def excluir_proveedores_siempre(self, lote: Lote, pids: list[str]) -> list[str]:
+        """Los proveedores de estas filas no van nunca a la contabilidad de la empresa: se guardan y se excluyen ya
+        todas sus filas del lote. Devuelve los nombres."""
+        nombres = {}
+        for pid in pids:
+            p = lote.por_id(pid)
+            if p and p.c.ruc_emisor:
+                nombres[p.c.ruc_emisor] = p.c.nombre_emisor
+        for rp, nom in nombres.items():
+            self.db.excluir_proveedor(lote.ruc, rp, nom)
+        ids = [p.id for p in lote.propuestas if p.c.ruc_emisor in nombres]
+        self.excluir_manual(lote, ids, True)
+        for p in lote.propuestas:
+            if p.c.ruc_emisor in nombres and p.excluido_manual:
+                p.motivo = 'Proveedor excluido siempre en esta empresa (decidido por usted). Se puede quitar en la barra lateral.'
+        return sorted(nombres.values())
 
     def marcar_revisado(self, lote: Lote, pids: list[str], revisado: bool = True) -> int:
         """La persona revisó estas propuestas y la cuenta está bien: pasan a 🟢 100 % sin cambiar la cuenta, y la

@@ -161,6 +161,14 @@ Sin API key la app funciona igual (solo reglas + plan + memoria).
   no lo duplica. Correcciones y confirmaciones cuentan en el mes del lote. Lo aprendido antes se migra al mes de su último
   uso. Las reglas contables siguen mandando sobre la memoria.
 
+## Novedades v0.3.18 — excluir SIEMPRE a un proveedor (por empresa)
+
+- En "Acciones en bloque": marcar **Sel** → **🚫 Excluir SIEMPRE a N proveedor(es) de las seleccionadas**. Sus comprobantes
+  quedan fuera este mes y en las próximas propuestas de esa empresa (por ejemplo, gastos personales como una universidad).
+- Barra lateral → **"Proveedores excluidos siempre"**: la lista con ✖ para quitar a uno.
+- En un mes puntual se puede volver a incluir un comprobante con "Volver a incluir" (filtro Excluidos).
+- Se guarda en la base (tabla `proveedores_excluidos`, también en Neon).
+
 ## Novedades v0.3.17 — seleccionar todas
 
 - **☑ Seleccionar las N que se muestran**: marca "Sel" en todas las filas visibles (filtro + búsqueda); luego se pueden

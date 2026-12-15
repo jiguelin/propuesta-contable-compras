@@ -41,13 +41,15 @@ CREATE TABLE IF NOT EXISTS reglas (
     id INTEGER PRIMARY KEY AUTOINCREMENT, ruc TEXT DEFAULT '*', tipo TEXT DEFAULT 'cuenta', nombre TEXT,
     palabras TEXT, ruc_proveedor TEXT, cuenta TEXT, alternativas TEXT, nota TEXT,
     prioridad INTEGER DEFAULT 100, activa INTEGER DEFAULT 1, creado TEXT);
+CREATE TABLE IF NOT EXISTS proveedores_excluidos (
+    ruc TEXT, ruc_proveedor TEXT, nombre TEXT, creado TEXT, PRIMARY KEY (ruc, ruc_proveedor));
 CREATE TABLE IF NOT EXISTS lotes (
     id INTEGER PRIMARY KEY AUTOINCREMENT, ruc TEXT, periodo TEXT, fecha TEXT, n_xml INTEGER,
     n_ok INTEGER, n_excluidos INTEGER, n_revisar INTEGER, resumen TEXT);
 """
 
 
-TABLAS = ('empresas', 'plan_cuentas', 'tipo_cambio', 'aprendizaje', 'aprendizaje_mes', 'historial_stats', 'reglas', 'lotes')
+TABLAS = ('empresas', 'plan_cuentas', 'tipo_cambio', 'aprendizaje', 'aprendizaje_mes', 'historial_stats', 'reglas', 'lotes', 'proveedores_excluidos')
 
 
 class Memoria:
@@ -147,7 +149,7 @@ class Memoria:
         self.cx.commit()
 
     def eliminar_empresa(self, ruc: str):
-        for t in ('plan_cuentas', 'aprendizaje', 'aprendizaje_mes', 'historial_stats', 'lotes', 'empresas'):
+        for t in ('plan_cuentas', 'aprendizaje', 'aprendizaje_mes', 'historial_stats', 'lotes', 'proveedores_excluidos', 'empresas'):
             self.cx.execute(f'DELETE FROM {t} WHERE ruc=?', (ruc,))
         self.cx.commit()
         self._cache.pop(('plan', ruc), None)
@@ -226,6 +228,22 @@ class Memoria:
                                ON CONFLICT(ruc,ruc_proveedor,concepto,cuenta) DO UPDATE SET ultima=excluded.ultima""",
                             [(ruc, rp, co, cu, int(n), now) for rp, co, cu, me, n in filas])
         self.cx.commit()
+
+    # ---------------- proveedores que nunca van a la contabilidad de la empresa ----------------
+    def excluir_proveedor(self, ruc: str, ruc_proveedor: str, nombre: str = ''):
+        self.cx.execute("""INSERT INTO proveedores_excluidos(ruc,ruc_proveedor,nombre,creado) VALUES(?,?,?,?)
+                           ON CONFLICT(ruc,ruc_proveedor) DO UPDATE SET nombre=excluded.nombre""",
+                        (ruc, ruc_proveedor, nombre, datetime.now().isoformat(timespec='seconds')))
+        self.cx.commit()
+
+    def quitar_proveedor_excluido(self, ruc: str, ruc_proveedor: str):
+        self.cx.execute('DELETE FROM proveedores_excluidos WHERE ruc=? AND ruc_proveedor=?', (ruc, ruc_proveedor))
+        self.cx.commit()
+
+    def proveedores_excluidos(self, ruc: str) -> dict[str, str]:
+        """{ruc_proveedor: nombre}"""
+        return {r['ruc_proveedor']: r['nombre'] or '' for r in
+                self.cx.execute('SELECT ruc_proveedor, nombre FROM proveedores_excluidos WHERE ruc=? ORDER BY nombre', (ruc,))}
 
     def mes_referencia(self, ruc: str) -> str:
         r = self.cx.execute("SELECT MAX(mes) FROM aprendizaje_mes WHERE ruc=? AND mes<>''", (ruc,)).fetchone()

@@ -182,6 +182,19 @@ with st.sidebar:
                 except Exception as ex:
                     st.error(str(ex))
 
+        _excl = S.db.proveedores_excluidos(ruc)
+        st.markdown('<div class="paso">Proveedores excluidos siempre</div>', unsafe_allow_html=True)
+        if not _excl:
+            st.caption('Ninguno. En la tabla: marque "Sel" → "🚫 Excluir siempre a estos proveedores".')
+        else:
+            st.caption(f'{len(_excl)} proveedor(es): sus comprobantes nunca van al Excel de esta empresa.')
+            for _rp, _nom in _excl.items():
+                x1, x2 = st.columns([5, 1])
+                x1.caption(f'{_nom or "?"} · {_rp}')
+                if x2.button('✖', key=f'qexcl_{_rp}', help='Quitar de la lista (vuelve a la contabilidad desde la próxima propuesta).'):
+                    S.db.quitar_proveedor_excluido(ruc, _rp)
+                    st.rerun()
+
         st.markdown('<div class="paso">Reglas contables</div>', unsafe_allow_html=True)
         _reglas = S.reglas(ruc)
         _propias = [r for r in _reglas if not r.sistema]
@@ -541,8 +554,18 @@ if props:
             ss.sel.clear()
             ss.rev_v = ss.get('rev_v', 0) + 1
             st.rerun()
+        _sel_prov = [i for i in ss.sel if (q := lote.por_id(i)) and q.c.ruc_emisor]
+        _n_prov = len({lote.por_id(i).c.ruc_emisor for i in _sel_prov})
+        if e3.button(f'🚫 Excluir SIEMPRE a {_n_prov} proveedor(es) de las seleccionadas', disabled=not _n_prov, use_container_width=True,
+                     help='Este mes y los siguientes, en esta empresa: sus comprobantes no van a la contabilidad. '
+                          'La lista se ve y se corrige en la barra lateral ("Proveedores excluidos siempre").'):
+            _noms = S.excluir_proveedores_siempre(lote, _sel_prov)
+            ss.sel.clear()
+            ss.rev_v = ss.get('rev_v', 0) + 1
+            ss.msg_bloque = 'Excluidos siempre en esta empresa: ' + ', '.join(n.rstrip('.') for n in _noms) + '.'
+            st.rerun()
         if _excl_manual:
-            e3.caption(f'🚫 {_excl_manual} excluido(s) por usted. Véalos con el filtro "Excluidos".')
+            st.caption(f'🚫 {_excl_manual} excluido(s) por usted. Véalos con el filtro "Excluidos".')
         # cambiar la cuenta de varias a la vez
         c1, c2, c3 = st.columns([4, 3, 3])
         _cta_bloque = c1.selectbox('Cambiar la cuenta en bloque', [c.codigo for c in plan.hojas()] if plan else [], index=None,

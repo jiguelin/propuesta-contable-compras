@@ -161,6 +161,14 @@ Sin API key la app funciona igual (solo reglas + plan + memoria).
   no lo duplica. Correcciones y confirmaciones cuentan en el mes del lote. Lo aprendido antes se migra al mes de su último
   uso. Las reglas contables siguen mandando sobre la memoria.
 
+## Novedades v0.3.22 — anulados (Excel/SIRE con importes en cero)
+
+- Así reportan SUNAT y el descargador un comprobante **dado de baja**: la fila del Excel o de la propuesta del SIRE viene
+  con **todos los importes en cero**. Como en el app de ventas:
+  - si el comprobante vino por XML con montos, igual queda **ANULADO** y no va al Excel (aviso rojo "¡ojo!");
+  - si no hay XML, la fila en cero no entra como comprobante (antes entraba un comprobante en cero); se lista como anulado.
+- Resumen de entrada: "Anulados (importes en cero): n".
+
 ## Novedades v0.3.21 — meses anteriores aparte + descartar para siempre
 
 - Los comprobantes emitidos **antes del periodo** (vengan de XML, Excel o SIRE; SUNAT los sigue mostrando hasta 12 meses)

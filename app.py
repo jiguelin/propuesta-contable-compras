@@ -422,6 +422,12 @@ if _ant or _desc:
                 'si alguno corresponde a este periodo, márquelo (Sel) → "Volver a incluir"; si no, "🗑 Descartar para siempre" '
                 'y ya no volverá a aparecer.' if _ant else '📅 No hay comprobantes nuevos de meses anteriores por revisar.')
                + (f' ({_desc} descartado(s) antes, ocultos: están en "Excluidos").' if _desc else ''))
+if lote.anulados:
+    _con_xml = [a for a in lote.anulados if a[3]]
+    st.error(f'⛔ {len(lote.anulados)} comprobante(s) ANULADO(S): el Excel o la propuesta del SIRE los trae con todos los importes en '
+             'cero (dados de baja). No van al Excel de Contasis'
+             + (f'; {len(_con_xml)} tenían XML con montos, ¡ojo!' if _con_xml else '') + ':\n\n'
+             + '\n'.join(f'- RUC {r} · {s} · {fu}' + (' · el XML traía importes' if x else '') for r, s, fu, x in lote.anulados))
 if lote.excel_completados or lote.sire_completados:
     st.info(f'{lote.excel_completados + lote.sire_completados} comprobante(s) vinieron solo del Excel o del SIRE (sin XML): no traen ítems, así que la cuenta sale del '
             'historial del proveedor o de su nombre. Revíselos con el filtro "Sin XML (Excel/SIRE)".')

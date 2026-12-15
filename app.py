@@ -430,7 +430,7 @@ st.markdown('<div class="paso">Revise y corrija la cuenta directamente en la tab
 buscar = st.text_input('🔎 Buscar (RUC, proveedor, serie-número, importe, ítem, cuenta o su descripción)', key='buscar',
                        placeholder='ej. LIMA EXPRESA · 20100000002 · F255-04546768 · 6315094 · peaje',
                        help='Busca en todas las propuestas, sin importar el filtro de abajo. Varias palabras: deben estar todas.')
-filtro = st.radio('Mostrar', ['Todos', 'Solo con observaciones', 'Solo 🔴/🟡', 'Solo 🟡', 'Solo 🔴', 'Con detracción', 'Posibles activos fijos', 'Glosa reparada', 'IGV ≠ 18%', 'Sin XML (Excel)', 'Dólares', 'Excluidos'], horizontal=True, label_visibility='collapsed')
+filtro = st.radio('Mostrar', ['Todos', 'Solo con observaciones', 'Solo 🔴/🟡', 'Solo 🟡', 'Solo 🔴', 'Solo 🟢', 'Con detracción', 'Posibles activos fijos', 'Glosa reparada', 'IGV ≠ 18%', 'Sin XML (Excel)', 'Dólares', 'Excluidos'], horizontal=True, label_visibility='collapsed')
 
 
 def _fila(p):
@@ -448,7 +448,15 @@ def _fila(p):
 
 
 props = lote.propuestas
-if filtro == 'Solo con observaciones':
+_fuera = [p for p in props if p.estado in ('excluido', 'duplicado', 'error')]
+if filtro == 'Todos':
+    # "Todos" = lo que va al Excel de Contasis; lo excluido (otro mes, bancos, por usted…) se ve en el filtro "Excluidos"
+    props = [p for p in props if p.estado not in ('excluido', 'duplicado', 'error')]
+    if _fuera:
+        st.caption(f'⚪ {len(_fuera)} excluido(s)/duplicado(s) no se muestran aquí ni van al Excel. Véalos con el filtro "Excluidos".')
+elif filtro == 'Solo 🟢':
+    props = [p for p in props if p.semaforo == '🟢']
+elif filtro == 'Solo con observaciones':
     props = [p for p in props if p.alertas or p.estado == 'revisar']
 elif filtro == 'Solo 🔴/🟡':
     props = [p for p in props if p.semaforo in ('🔴', '🟡')]

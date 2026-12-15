@@ -161,6 +161,13 @@ Sin API key la app funciona igual (solo reglas + plan + memoria).
   no lo duplica. Correcciones y confirmaciones cuentan en el mes del lote. Lo aprendido antes se migra al mes de su último
   uso. Las reglas contables siguen mandando sobre la memoria.
 
+## Novedades v0.3.19 — "Todos" sin lo excluido + filtro Solo 🟢
+
+- El filtro **"Todos"** muestra solo lo que va al Excel de Contasis. Lo excluido (otro mes, bancos, CDR, excluido por
+  usted o "siempre") se ve en el filtro **"Excluidos"**, con un aviso de cuántos hay.
+- Nuevo filtro **"Solo 🟢"**.
+- El Excel nunca llevó lo excluido; esto solo cambia lo que se ve.
+
 ## Novedades v0.3.18 — excluir SIEMPRE a un proveedor (por empresa)
 
 - En "Acciones en bloque": marcar **Sel** → **🚫 Excluir SIEMPRE a N proveedor(es) de las seleccionadas**. Sus comprobantes

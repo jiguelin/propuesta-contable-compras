@@ -415,6 +415,13 @@ if lote.faltan_xml:
              '\n\nSuba el XML de la factura (portal del proveedor o SUNAT) o el Excel del descargador, que la completa.')
 for _av in lote.avisos_entrada[:10]:
     st.warning(_av)
+_ant = [p for p in lote.propuestas if p.mes_anterior and not p.descartado and p.estado == 'excluido']
+_desc = sum(1 for p in lote.propuestas if p.descartado)
+if _ant or _desc:
+    st.warning((f'📅 {len(_ant)} comprobante(s) de meses anteriores NO van al Excel. Revíselos con el filtro "Meses anteriores": '
+                'si alguno corresponde a este periodo, márquelo (Sel) → "Volver a incluir"; si no, "🗑 Descartar para siempre" '
+                'y ya no volverá a aparecer.' if _ant else '📅 No hay comprobantes nuevos de meses anteriores por revisar.')
+               + (f' ({_desc} descartado(s) antes, ocultos: están en "Excluidos").' if _desc else ''))
 if lote.excel_completados or lote.sire_completados:
     st.info(f'{lote.excel_completados + lote.sire_completados} comprobante(s) vinieron solo del Excel o del SIRE (sin XML): no traen ítems, así que la cuenta sale del '
             'historial del proveedor o de su nombre. Revíselos con el filtro "Sin XML (Excel/SIRE)".')
@@ -431,7 +438,7 @@ st.markdown('<div class="paso">Revise y corrija la cuenta directamente en la tab
 buscar = st.text_input('🔎 Buscar (RUC, proveedor, serie-número, importe, ítem, cuenta o su descripción)', key='buscar',
                        placeholder='ej. LIMA EXPRESA · 20100000002 · F255-04546768 · 6315094 · peaje',
                        help='Busca en todas las propuestas, sin importar el filtro de abajo. Varias palabras: deben estar todas.')
-filtro = st.radio('Mostrar', ['Todos', 'Solo con observaciones', 'Solo 🔴/🟡', 'Solo 🟡', 'Solo 🔴', 'Solo 🟢', 'Con detracción', 'Posibles activos fijos', 'Glosa reparada', 'IGV ≠ 18%', 'Sin XML (Excel/SIRE)', 'Dólares', 'Excluidos'], horizontal=True, label_visibility='collapsed')
+filtro = st.radio('Mostrar', ['Todos', 'Solo con observaciones', 'Solo 🔴/🟡', 'Solo 🟡', 'Solo 🔴', 'Solo 🟢', 'Con detracción', 'Posibles activos fijos', 'Glosa reparada', 'IGV ≠ 18%', 'Sin XML (Excel/SIRE)', 'Dólares', 'Meses anteriores', 'Excluidos'], horizontal=True, label_visibility='collapsed')
 
 
 def _fila(p):
@@ -477,6 +484,8 @@ elif filtro == 'Sin XML (Excel/SIRE)':
     props = [p for p in props if es_de_excel(p.c)]
 elif filtro == 'Dólares':
     props = [p for p in props if p.estado in ('ok', 'revisar') and p.c.moneda_codigo != 'PEN']
+elif filtro == 'Meses anteriores':
+    props = [p for p in props if p.mes_anterior and not p.descartado]
 elif filtro == 'Excluidos':
     props = [p for p in props if p.estado in ('excluido', 'duplicado', 'error')]
 
@@ -573,8 +582,19 @@ if props:
             ss.rev_v = ss.get('rev_v', 0) + 1
             ss.msg_bloque = 'Excluidos siempre en esta empresa: ' + ', '.join(n.rstrip('.') for n in _noms) + '.'
             st.rerun()
+        _sel_desc = [i for i in ss.sel if (q := lote.por_id(i)) and not q.descartado and q.estado in ('ok', 'revisar', 'excluido')
+                     and (q.mes_anterior or q.excluido_manual or q.estado in ('ok', 'revisar'))]
+        d1, d2 = st.columns([3, 7])
+        if d1.button(f'🗑 Descartar para siempre las {len(_sel_desc)} seleccionadas', disabled=not _sel_desc, use_container_width=True,
+                     help='Para comprobantes que no van nunca (p. ej. de meses anteriores que SUNAT sigue mostrando): no van al Excel '
+                          'y en los meses siguientes ya no aparecen. Se deshace con "Volver a incluir" desde el filtro "Excluidos".'):
+            _n = S.descartar(lote, _sel_desc)
+            ss.sel.clear()
+            ss.rev_v = ss.get('rev_v', 0) + 1
+            ss.msg_bloque = f'{_n} comprobante(s) descartado(s) para siempre.'
+            st.rerun()
         if _excl_manual:
-            st.caption(f'🚫 {_excl_manual} excluido(s) por usted. Véalos con el filtro "Excluidos".')
+            d2.caption(f'🚫 {_excl_manual} excluido(s) por usted o de meses anteriores. Véalos con los filtros "Meses anteriores" o "Excluidos".')
         # cambiar la cuenta de varias a la vez
         c1, c2, c3 = st.columns([4, 3, 3])
         _cta_bloque = c1.selectbox('Cambiar la cuenta en bloque', [c.codigo for c in plan.hojas()] if plan else [], index=None,

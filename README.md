@@ -161,6 +161,19 @@ Sin API key la app funciona igual (solo reglas + plan + memoria).
   no lo duplica. Correcciones y confirmaciones cuentan en el mes del lote. Lo aprendido antes se migra al mes de su último
   uso. Las reglas contables siguen mandando sobre la memoria.
 
+## Novedades v0.3.21 — meses anteriores aparte + descartar para siempre
+
+- Los comprobantes emitidos **antes del periodo** (vengan de XML, Excel o SIRE; SUNAT los sigue mostrando hasta 12 meses)
+  **no van al Excel** y no salen en "Todos": tienen su filtro **"Meses anteriores"** y un aviso. Se clasifican igual
+  (con cuenta) por si alguno corresponde.
+  - Si corresponde: Sel → **"Volver a incluir"** (entra en este periodo).
+  - Si es "basura": Sel → **"🗑 Descartar para siempre"**: se recuerda por empresa (tabla `comprobantes_descartados`) y
+    en los meses siguientes ya no aparece en "Meses anteriores" (queda contado en "Excluidos"; "Volver a incluir" lo
+    deshace).
+- Los emitidos después del periodo siguen excluidos como "fuera del periodo".
+- SIRE: una "|" dentro de la razón social de la empresa (p. ej. "ALQUMIN E.I.R.L. | ALQUM") corría las columnas y la
+  fila se perdía sin aviso; ahora se lee bien y, si una línea no se puede leer, se avisa.
+
 ## Novedades v0.3.20 — propuesta del SIRE como tercera fuente
 
 - Se puede subir la **propuesta del RCE descargada del SIRE** de SUNAT (el ZIP o el TXT `RUC-AAAAMMDD-HHMM-propuesta.txt`,
@@ -170,8 +183,7 @@ Sin API key la app funciona igual (solo reglas + plan + memoria).
 - Importes del SIRE en la moneda del comprobante: en dólares se llevan a soles con su TC (J–S en soles, AC en US$). Las
   notas de crédito en negativo se leen en positivo y traen su referencia (fecha, tipo, serie, número). Un descuento
   negativo en una factura (p. ej. "Otros Trib/Cargos" −26.00) se respeta.
-- **El periodo del SIRE manda**: un comprobante anotado en ese periodo cuenta como del mes aunque su fecha sea anterior
-  (también si vino por XML).
+- (Reemplazado en v0.3.21: los de meses anteriores van a su propia sección.)
 - Resolvió el caso de los CDR (COESTI F74I-19252 y LIMA EXPRESA F251-2803904 de ALQUMIN, nov-2026): el SIRE los completa.
 - Columna/filtro de origen: XML · Excel · SIRE ("Sin XML (Excel/SIRE)").
 

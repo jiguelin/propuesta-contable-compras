@@ -43,13 +43,15 @@ CREATE TABLE IF NOT EXISTS reglas (
     prioridad INTEGER DEFAULT 100, activa INTEGER DEFAULT 1, creado TEXT);
 CREATE TABLE IF NOT EXISTS proveedores_excluidos (
     ruc TEXT, ruc_proveedor TEXT, nombre TEXT, creado TEXT, PRIMARY KEY (ruc, ruc_proveedor));
+CREATE TABLE IF NOT EXISTS comprobantes_descartados (
+    ruc TEXT, clave TEXT, descripcion TEXT, creado TEXT, PRIMARY KEY (ruc, clave));
 CREATE TABLE IF NOT EXISTS lotes (
     id INTEGER PRIMARY KEY AUTOINCREMENT, ruc TEXT, periodo TEXT, fecha TEXT, n_xml INTEGER,
     n_ok INTEGER, n_excluidos INTEGER, n_revisar INTEGER, resumen TEXT);
 """
 
 
-TABLAS = ('empresas', 'plan_cuentas', 'tipo_cambio', 'aprendizaje', 'aprendizaje_mes', 'historial_stats', 'reglas', 'lotes', 'proveedores_excluidos')
+TABLAS = ('empresas', 'plan_cuentas', 'tipo_cambio', 'aprendizaje', 'aprendizaje_mes', 'historial_stats', 'reglas', 'lotes', 'proveedores_excluidos', 'comprobantes_descartados')
 
 
 class Memoria:
@@ -149,7 +151,7 @@ class Memoria:
         self.cx.commit()
 
     def eliminar_empresa(self, ruc: str):
-        for t in ('plan_cuentas', 'aprendizaje', 'aprendizaje_mes', 'historial_stats', 'lotes', 'proveedores_excluidos', 'empresas'):
+        for t in ('plan_cuentas', 'aprendizaje', 'aprendizaje_mes', 'historial_stats', 'lotes', 'proveedores_excluidos', 'comprobantes_descartados', 'empresas'):
             self.cx.execute(f'DELETE FROM {t} WHERE ruc=?', (ruc,))
         self.cx.commit()
         self._cache.pop(('plan', ruc), None)
@@ -244,6 +246,21 @@ class Memoria:
         """{ruc_proveedor: nombre}"""
         return {r['ruc_proveedor']: r['nombre'] or '' for r in
                 self.cx.execute('SELECT ruc_proveedor, nombre FROM proveedores_excluidos WHERE ruc=? ORDER BY nombre', (ruc,))}
+
+    # ---------------- comprobantes de meses anteriores descartados para siempre ----------------
+    def descartar(self, ruc: str, claves: dict[str, str]):
+        """claves: {clave: descripción}. La clave es 'ruc_proveedor|tipo|serie|número' (número sin ceros)."""
+        now = datetime.now().isoformat(timespec='seconds')
+        self.cx.executemany("""INSERT INTO comprobantes_descartados(ruc,clave,descripcion,creado) VALUES(?,?,?,?)
+                               ON CONFLICT(ruc,clave) DO NOTHING""", [(ruc, k, d, now) for k, d in claves.items()])
+        self.cx.commit()
+
+    def quitar_descartados(self, ruc: str, claves: list[str]):
+        self.cx.executemany('DELETE FROM comprobantes_descartados WHERE ruc=? AND clave=?', [(ruc, k) for k in claves])
+        self.cx.commit()
+
+    def descartados(self, ruc: str) -> set[str]:
+        return {r['clave'] for r in self.cx.execute('SELECT clave FROM comprobantes_descartados WHERE ruc=?', (ruc,))}
 
     def mes_referencia(self, ruc: str) -> str:
         r = self.cx.execute("SELECT MAX(mes) FROM aprendizaje_mes WHERE ruc=? AND mes<>''", (ruc,)).fetchone()

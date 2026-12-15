@@ -1,3 +1,4 @@
+from motor.xml_parser import parse_xml_bytes
 from decimal import Decimal
 import io
 import re
@@ -460,16 +461,18 @@ def test_propuesta_sire_completa_sin_duplicar(tmp_path):
                     ref=('20/05/2026', '01', 'E001', '55')),
         _sire_linea('10/05/2026', '01', 'F001', '39877', '20173173181', 'COLEGIO DE INGENIEROS', '0.00', '0.00', ng='364.00', otros='-26.00', total='338.00'),
         _sire_linea('28/04/2026', '01', 'F001', '1', '20100000003', 'PROVEEDOR ATRASADO SAC', '100.00', '18.00', total='118.00'),
+        _sire_linea('11/05/2026', '01', 'F002', '7', '20100000004', 'CON BARRA EN LA EMPRESA SAC', '10.00', '1.80',
+                    total='11.80').replace('ALQUMIN E.I.R.L.', 'ALQUMIN E.I.R.L. | ALQUM'),
     ]).encode('utf-8')
     xml = (DATOS / '20100000002-01-F001-000777.xml').read_bytes()
     s = Servicio(ruta_db=tmp_path / 'p.db')
     s.registrar_empresa('20611889683', 'ALQUMIN EIRL', plan_minimo())
     arch = [('a.xml', xml), ('20611889683-20260601-1200-propuesta.txt', txt)]
-    assert Servicio.meses_en_archivos(arch) == {'2026-05': 6}
+    assert Servicio.meses_en_archivos(arch) == {'2026-05': 7}
     lote = s.procesar('20611889683', arch, cuenta_haber='4212', usar_ia=False)
-    assert (lote.n_sire, lote.sire_cubiertos, lote.sire_completados) == (6, 1, 5)
+    assert (lote.n_sire, lote.sire_cubiertos, lote.sire_completados) == (7, 1, 6) and not lote.avisos_entrada
     por = {p.c.serie_numero: p for p in lote.propuestas}
-    assert len(lote.propuestas) == 6 and por['F001-000777'].c.origen == 'xml'
+    assert len(lote.propuestas) == 7 and por['F001-000777'].c.origen == 'xml' and float(por['F002-7'].c.importe_total) == 11.8
     usd = por['E001-56']
     assert usd.c.origen == 'sire' and usd.c.moneda_codigo == 'USD' and float(usd.c.importe_total) == 118.0
     f = fila_newcontasis(usd, '4212')
@@ -479,4 +482,25 @@ def test_propuesta_sire_completa_sin_duplicar(tmp_path):
     cip = por['F001-39877']
     assert float(cip.c.importe_total) == 338.0 and float(cip.c.otros_cargos) == -26.0 and float(cip.c.igv) == 0.0
     atrasado = por['F001-1']                                    # emitida en abril, anotada en el SIRE de mayo
-    assert atrasado.estado in ('ok', 'revisar')
+    assert atrasado.estado == 'excluido' and atrasado.mes_anterior and atrasado.cuenta   # fuera del Excel, pero clasificado
+
+
+def test_meses_anteriores_aparte_y_descartar_para_siempre(tmp_path):
+    """Comprobantes de meses anteriores: fuera del Excel en su sección; "Volver a incluir" los mete en el mes;
+    "Descartar para siempre" los oculta en los meses siguientes (y se puede deshacer)."""
+    s = Servicio(ruta_db=tmp_path / 'p.db')
+    s.registrar_empresa('20611889683', 'ALQUMIN EIRL', plan_minimo())
+    xml = (DATOS / '20100000002-01-F001-000777.xml').read_bytes()
+    fecha = parse_xml_bytes(xml, 'a').fecha_emision                     # mayo 2026
+    siguiente = f'{fecha[:4]}-{int(fecha[5:7]) + 1:02d}'
+    lote = s.procesar('20611889683', [('a.xml', xml)], cuenta_haber='4212', usar_ia=False, periodo=siguiente)
+    p = lote.propuestas[0]
+    assert p.estado == 'excluido' and p.mes_anterior and not p.descartado and p.cuenta
+    assert s.excluir_manual(lote, [p.id], False) == 1 and p.estado in ('ok', 'revisar')      # sí corresponde
+    lote = s.procesar('20611889683', [('a.xml', xml)], cuenta_haber='4212', usar_ia=False, periodo=siguiente)
+    p = lote.propuestas[0]
+    assert s.descartar(lote, [p.id]) == 1 and p.descartado
+    lote = s.procesar('20611889683', [('a.xml', xml)], cuenta_haber='4212', usar_ia=False, periodo=siguiente)
+    assert lote.propuestas[0].descartado and lote.propuestas[0].estado == 'excluido'           # ya no se vuelve a mostrar
+    s.excluir_manual(lote, [lote.propuestas[0].id], False)                                     # deshacer el descarte
+    assert s.db.descartados('20611889683') == set()

@@ -93,9 +93,14 @@ def leer_propuesta_sire(data: bytes, nombre: str = 'SIRE') -> tuple[list[dict], 
     filas, avisos = [], []
     for n, linea in enumerate(lineas[1:], start=2):
         v = linea.split('|')
+        if len(v) > len(cab):
+            # una "|" dentro de la razón social de la empresa (columna 2, p. ej. "ALQUMIN E.I.R.L. | ALQUM") corre todo
+            extra = len(v) - len(cab)
+            v = [v[0], '|'.join(v[1:2 + extra])] + v[2 + extra:]
         g = lambda k: v[col[k]].strip() if col[k] is not None and col[k] < len(v) else ''  # noqa: E731
         fe, tipo = _fecha(g('emision')), g('tipo')
         if not fe or not re.fullmatch(r'\d{1,2}', tipo):
+            avisos.append(f'{nombre} línea {n}: no se pudo leer (fecha "{g("emision")}", tipo "{tipo}"); revísela a mano.')
             continue
         if not g('numero'):
             avisos.append(f'{nombre} línea {n}: sin número de comprobante; se omitió.')

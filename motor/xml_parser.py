@@ -178,7 +178,8 @@ class Comprobante:
     excel: dict = field(default_factory=dict)
     aviso_excel: str = ''
     es_cdr: bool = False
-    periodo_sire: str = ''         # 'YYYY-MM' en que la propuesta del SIRE anota el comprobante (manda sobre la fecha)           # el archivo era la constancia de SUNAT (CDR), no el comprobante          # el Excel trae otro total para este mismo comprobante
+    periodo_sire: str = ''
+    anulado: str = ''              # fuente que lo da por anulado (Excel/SIRE con importes en cero = dado de baja)         # 'YYYY-MM' en que la propuesta del SIRE anota el comprobante (manda sobre la fecha)           # el archivo era la constancia de SUNAT (CDR), no el comprobante          # el Excel trae otro total para este mismo comprobante
     doc_referencia: str = ''      # NC/ND: comprobante afectado (serie-número)
     ref_tipo: str = ''            # NC/ND: tipo del comprobante afectado (01, 03…)
     ref_fecha: str = ''           # NC/ND: fecha de emisión del comprobante afectado (YYYY-MM-DD)

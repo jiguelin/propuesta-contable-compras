@@ -504,3 +504,29 @@ def test_meses_anteriores_aparte_y_descartar_para_siempre(tmp_path):
     assert lote.propuestas[0].descartado and lote.propuestas[0].estado == 'excluido'           # ya no se vuelve a mostrar
     s.excluir_manual(lote, [lote.propuestas[0].id], False)                                     # deshacer el descarte
     assert s.db.descartados('20611889683') == set()
+
+
+def test_anulado_si_excel_o_sire_lo_trae_en_cero(tmp_path):
+    """Comprobante dado de baja: el Excel/SIRE lo trae con todos los importes en cero → anulado y fuera del Excel,
+    aunque el XML tenga montos. Una fila en cero sin XML no entra como comprobante."""
+    from datetime import datetime as dt
+    xml = (DATOS / '20100000002-01-F001-000777.xml').read_bytes()
+    excel = _excel_descargador([
+        {'A': dt(2026, 5, 17), 'C': '01', 'D': 'F001', 'F': '777', 'G': '6', 'H': '20100000002', 'I': 'TIENDAS TECNO SAC',
+         'J': 0, 'K': 0, 'S': 0, 'W': 1},
+        {'A': dt(2026, 5, 18), 'C': '01', 'D': 'F001', 'F': '778', 'G': '6', 'H': '20100000002', 'I': 'TIENDAS TECNO SAC',
+         'J': 0, 'K': 0, 'S': 0, 'W': 1},
+    ])
+    s = Servicio(ruta_db=tmp_path / 'p.db')
+    s.registrar_empresa('20611889683', 'ALQUMIN EIRL', plan_minimo())
+    lote = s.procesar('20611889683', [('a.xml', xml), ('resultado.xlsx', excel)], cuenta_haber='4212', usar_ia=False)
+    assert len(lote.propuestas) == 1
+    p = lote.propuestas[0]
+    assert p.estado == 'excluido' and 'ANULADO' in p.motivo
+    assert [(a[1], a[3]) for a in lote.anulados] == [('F001-000777', True), ('F001-778', False)]
+    assert not any(r for r in openpyxl.load_workbook(io.BytesIO(lote.excel_importacion())).active.iter_rows(values_only=True) if any(r))
+    # lo mismo con la propuesta del SIRE
+    txt = '\n'.join([_SIRE_CAB, _sire_linea('17/05/2026', '01', 'F001', '777', '20100000002', 'TIENDAS TECNO SAC', '0.00', '0.00',
+                                             total='0.00')]).encode('utf-8')
+    lote = s.procesar('20611889683', [('a.xml', xml), ('x-propuesta.txt', txt)], cuenta_haber='4212', usar_ia=False)
+    assert lote.propuestas[0].estado == 'excluido' and 'SIRE' in lote.propuestas[0].motivo

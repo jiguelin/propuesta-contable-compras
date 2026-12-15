@@ -78,7 +78,12 @@ class Entrada:
     avisos: list[str] = field(default_factory=list)
     filas_cubiertas: dict = field(default_factory=dict)   # clave → fila del Excel de un comprobante que vino por XML
     faltan_xml: list = field(default_factory=list)        # CDR sin su factura: [(ruc, tipo, serie-número, fecha, archivo)]
+    anulados: list = field(default_factory=list)          # [(ruc, serie-número, fuente, tenía XML con importes)]
     cdr_cubiertos: int = 0                                # CDR cuya factura sí llegó (por XML o por el Excel): se omiten
+
+
+def _todo_en_cero(f: dict) -> bool:
+    return all(abs(f.get(c, 0) or 0) < 0.005 for c in 'JKLMNOPQRS') and abs(f.get('AC', 0) or 0) < 0.005
 
 
 def leer_entrada(archivos: list[tuple[str, bytes]]) -> Entrada:
@@ -104,6 +109,17 @@ def leer_entrada(archivos: list[tuple[str, bytes]]) -> Entrada:
             else:
                 e.n_excel += 1
             k = clave(f['ruc'], f['tipo'], f'{f["serie"]}-{f["numero"]}')
+            if _todo_en_cero(f):
+                # así reportan SUNAT y el descargador un comprobante dado de baja: anulado aunque el XML traiga montos
+                fuente = f'{etiqueta} ({nombre} fila {f["fila"]})'
+                ya = next((c for c in e.comprobantes if not c.error and clave(c.ruc_emisor, c.tipo_codigo, c.serie_numero) == k), None)
+                if ya is not None and not ya.anulado:
+                    ya.anulado = fuente
+                    e.anulados.append((f['ruc'], ya.serie_numero, fuente, ya.origen == 'xml' and float(ya.importe_total) != 0))
+                elif ya is None and k not in vistas:
+                    e.anulados.append((f['ruc'], f'{f["serie"]}-{f["numero"]}', fuente, False))
+                vistas.add(k)
+                continue
             if k in vistas:
                 if origen == 'excel':
                     e.avisos.append(f'{nombre} fila {f["fila"]}: {f["serie"]}-{f["numero"]} de {f["ruc"]} está repetido en el Excel; se tomó una vez.')
@@ -173,6 +189,7 @@ class Lote:
     sire_completados: int = 0
     avisos_entrada: list = field(default_factory=list)
     faltan_xml: list = field(default_factory=list)
+    anulados: list = field(default_factory=list)
 
     @property
     def resumen_entrada(self) -> str:
@@ -182,6 +199,8 @@ class Lote:
                           f'{self.excel_completados} completados desde el Excel)')
         if self.n_sire:
             partes.append(f'SIRE: {self.n_sire} filas ({self.sire_cubiertos} ya estaban, {self.sire_completados} completados desde el SIRE)')
+        if self.anulados:
+            partes.append(f'Anulados (importes en cero): {len(self.anulados)}')
         return ' · '.join(partes)
 
     @property
@@ -408,7 +427,8 @@ class Servicio:
                     cuenta_percepcion=(cuenta_percepcion or '').strip(), n_xml=entrada.n_xml, n_excel=entrada.n_excel,
                     excel_cubiertos=entrada.excel_cubiertos, excel_completados=entrada.excel_completados,
                     n_sire=entrada.n_sire, sire_cubiertos=entrada.sire_cubiertos, sire_completados=entrada.sire_completados,
-                    avisos_entrada=entrada.avisos, faltan_xml=entrada.faltan_xml)
+                    avisos_entrada=entrada.avisos, faltan_xml=entrada.faltan_xml,
+                    anulados=entrada.anulados)
         for p in props:
             c = p.c
             if getattr(c, 'aviso_excel', ''):
@@ -424,6 +444,12 @@ class Servicio:
                 p.alertas = [a for a in p.alertas if 'tipo de cambio' not in a.lower()]
         _notas_del_excel(props, plan, glosa_ascii)
         _notas_sin_referencia(props, incluir_notas_sin_ref)
+        # anulados (Excel/SIRE en cero): fuera del Excel, aunque el XML traiga importes
+        for p in props:
+            if p.c.anulado and p.estado not in ('error', 'duplicado'):
+                p.estado, p.mes_anterior = 'excluido', False
+                p.motivo = (f'ANULADO: {p.c.anulado} lo trae con todos los importes en cero (comprobante dado de baja). '
+                            'No va al Excel aunque el XML tenga montos.')
         # meses anteriores: fuera del Excel en su propia sección; los descartados antes, ocultos
         descartados = self.db.descartados(ruc)
         for p in props:

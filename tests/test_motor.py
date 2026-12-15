@@ -414,3 +414,21 @@ def test_excluir_a_mano_y_volver_a_incluir(tmp_path):
     assert s.excluir_manual(lote, [p.id]) == 0                       # dos veces no cambia nada
     assert s.excluir_manual(lote, [p.id], False) == 1
     assert p.estado == estado and not p.excluido_manual and filas() == antes
+
+
+def test_proveedor_excluido_siempre(tmp_path):
+    """Excluir SIEMPRE a un proveedor: sale del lote actual y de los siguientes de esa empresa; se puede quitar."""
+    s = Servicio(ruta_db=tmp_path / 'p.db')
+    s.registrar_empresa('20611889683', 'ALQUMIN EIRL', plan_minimo())
+    s.registrar_empresa('20999999990', 'OTRA SAC', plan_minimo())
+    xml = (DATOS / '20100000002-01-F001-000777.xml').read_bytes()
+    lote = s.procesar('20611889683', [('a.xml', xml)], cuenta_haber='4212', usar_ia=False)
+    assert s.excluir_proveedores_siempre(lote, [lote.propuestas[0].id]) == ['TIENDAS TECNO SAC']
+    assert lote.propuestas[0].estado == 'excluido' and 'siempre' in lote.propuestas[0].motivo
+    nuevo = s.procesar('20611889683', [('a.xml', xml)], cuenta_haber='4212', usar_ia=False)
+    assert nuevo.propuestas[0].estado == 'excluido' and 'siempre' in nuevo.propuestas[0].motivo
+    assert s.excluir_manual(nuevo, [nuevo.propuestas[0].id], False) == 1          # este mes se puede volver a incluir
+    otra = s.procesar('20999999990', [('a.xml', xml)], cuenta_haber='4212', usar_ia=False)
+    assert otra.propuestas[0].estado != 'excluido' or 'siempre' not in otra.propuestas[0].motivo   # solo en esa empresa
+    s.db.quitar_proveedor_excluido('20611889683', '20100000002')
+    assert s.procesar('20611889683', [('a.xml', xml)], cuenta_haber='4212', usar_ia=False).propuestas[0].estado in ('ok', 'revisar')

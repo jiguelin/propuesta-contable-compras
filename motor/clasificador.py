@@ -261,7 +261,7 @@ def procesar_lote(comprobantes: list[Comprobante], ctx: Contexto) -> list[Propue
         if c.tipo_codigo not in TIPOS_COMPRA:
             p.estado, p.motivo = 'excluido', f'No es comprobante de compra ({c.tipo_nombre})'
             continue
-        if ctx.periodo and c.fecha_emision[:7] != ctx.periodo:
+        if ctx.periodo and c.fecha_emision[:7] != ctx.periodo and getattr(c, 'periodo_sire', '') != ctx.periodo:
             p.estado, p.motivo = 'excluido', f'Fuera del periodo {ctx.periodo} (emitida el {c.fecha_emision})'
             continue
         if p.id in vistos:

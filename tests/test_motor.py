@@ -432,3 +432,51 @@ def test_proveedor_excluido_siempre(tmp_path):
     assert otra.propuestas[0].estado != 'excluido' or 'siempre' not in otra.propuestas[0].motivo   # solo en esa empresa
     s.db.quitar_proveedor_excluido('20611889683', '20100000002')
     assert s.procesar('20611889683', [('a.xml', xml)], cuenta_haber='4212', usar_ia=False).propuestas[0].estado in ('ok', 'revisar')
+
+
+_SIRE_CAB = ('RUC|Apellidos y Nombres o Razón social|Periodo|CAR SUNAT|Fecha de emisión|Fecha Vcto/Pago|Tipo CP/Doc.|Serie del CDP|Año|'
+             'Nro CP o Doc. Nro Inicial (Rango)|Nro Final (Rango)|Tipo Doc Identidad|Nro Doc Identidad|Apellidos Nombres/ Razón  Social|'
+             'BI Gravado DG|IGV / IPM DG|BI Gravado DGNG|IGV / IPM DGNG|BI Gravado DNG|IGV / IPM DNG|Valor Adq. NG|ISC|ICBPER|'
+             'Otros Trib/ Cargos|Total CP|Moneda|Tipo de Cambio|Fecha Emisión Doc Modificado|Tipo CP Modificado|Serie CP Modificado|'
+             'COD. DAM O DSI|Nro CP Modificado|Clasif de Bss y Sss')
+
+
+def _sire_linea(fecha, tipo, serie, num, ruc, nombre, bi, igv, ng='0.00', otros='0.00', total='', mon='PEN', tc='1.000',
+                ref=('', '', '', ''), periodo='202605') -> str:
+    return '|'.join(['20611889683', 'ALQUMIN E.I.R.L.', periodo, 'X', fecha, '', tipo, serie, '', num, '', '6', ruc, nombre,
+                     bi, igv, '0.00', '0.00', '0.00', '0.00', ng, '0.00', '0.00', otros, total, mon, tc,
+                     ref[0], ref[1], ref[2], '', ref[3], ''])
+
+
+def test_propuesta_sire_completa_sin_duplicar(tmp_path):
+    """Propuesta del SIRE (TXT): lo que vino por XML no se duplica; se agregan los que faltan (soles, dólares, NC con
+    referencia, descuento negativo); el periodo del SIRE manda sobre la fecha."""
+    from motor.excel_newcontasis import fila_newcontasis
+    txt = '\n'.join([_SIRE_CAB,
+        _sire_linea('17/05/2026', '01', 'F001', '777', '20100000002', 'TIENDAS TECNO SAC', '3000.00', '540.00', total='3540.00'),
+        _sire_linea('20/05/2026', '01', 'E001', '55', '20100000002', 'TIENDAS TECNO SAC', '500.00', '90.00', total='590.00'),
+        _sire_linea('21/05/2026', '01', 'E001', '56', '20100000002', 'TIENDAS TECNO SAC', '100.00', '18.00', total='118.00', mon='USD', tc='3.500'),
+        _sire_linea('22/05/2026', '07', 'E001', '9', '20100000002', 'TIENDAS TECNO SAC', '-500.00', '-90.00', total='-590.00',
+                    ref=('20/05/2026', '01', 'E001', '55')),
+        _sire_linea('10/05/2026', '01', 'F001', '39877', '20173173181', 'COLEGIO DE INGENIEROS', '0.00', '0.00', ng='364.00', otros='-26.00', total='338.00'),
+        _sire_linea('28/04/2026', '01', 'F001', '1', '20100000003', 'PROVEEDOR ATRASADO SAC', '100.00', '18.00', total='118.00'),
+    ]).encode('utf-8')
+    xml = (DATOS / '20100000002-01-F001-000777.xml').read_bytes()
+    s = Servicio(ruta_db=tmp_path / 'p.db')
+    s.registrar_empresa('20611889683', 'ALQUMIN EIRL', plan_minimo())
+    arch = [('a.xml', xml), ('20611889683-20260601-1200-propuesta.txt', txt)]
+    assert Servicio.meses_en_archivos(arch) == {'2026-05': 6}
+    lote = s.procesar('20611889683', arch, cuenta_haber='4212', usar_ia=False)
+    assert (lote.n_sire, lote.sire_cubiertos, lote.sire_completados) == (6, 1, 5)
+    por = {p.c.serie_numero: p for p in lote.propuestas}
+    assert len(lote.propuestas) == 6 and por['F001-000777'].c.origen == 'xml'
+    usd = por['E001-56']
+    assert usd.c.origen == 'sire' and usd.c.moneda_codigo == 'USD' and float(usd.c.importe_total) == 118.0
+    f = fila_newcontasis(usd, '4212')
+    assert f[9] == 350.0 and f[18] == 413.0 and f[22] == 3.5 and f[28] == 118.0          # J–S en soles, AC en US$
+    nc = por['E001-9']
+    assert nc.estado in ('ok', 'revisar') and float(nc.c.importe_total) == 590.0 and nc.c.ref_fecha == '2026-05-20'
+    cip = por['F001-39877']
+    assert float(cip.c.importe_total) == 338.0 and float(cip.c.otros_cargos) == -26.0 and float(cip.c.igv) == 0.0
+    atrasado = por['F001-1']                                    # emitida en abril, anotada en el SIRE de mayo
+    assert atrasado.estado in ('ok', 'revisar')

@@ -141,7 +141,8 @@ def comprobante_desde_fila(f: dict) -> Comprobante:
     c.isc = _d(f['Q'] * k)
     c.otros_cargos = _d(f['R'] * k)
     c.importe_total = _d(f['AC']) if usd and S else _d(S * k)
-    c.igv = (c.importe_total - c.gravadas - c.inafectas - c.isc - c.otros_cargos) if igv_sol else Decimal(0)
+    c.icbper = _d(f.get('icbper', 0) * k)
+    c.igv = (c.importe_total - c.gravadas - c.inafectas - c.isc - c.otros_cargos - c.icbper) if igv_sol else Decimal(0)
     c.valor_venta = c.gravadas + c.inafectas
     c.tiene_igv = c.igv > 0
     if base > 0 and igv_sol:
@@ -161,10 +162,12 @@ def comprobante_desde_fila(f: dict) -> Comprobante:
     if f['det_constancia']:                       # detracción solo si el Excel trae la constancia
         c.tiene_detraccion = True
 
-    c.origen = 'excel'
+    c.origen = f.get('origen', 'excel')
+    c.periodo_sire = f.get('periodo', '')
     c.excel = f
     return c
 
 
 def es_de_excel(c) -> bool:
-    return getattr(c, 'origen', 'xml') == 'excel'
+    """Vino de una fila (Excel del descargador o propuesta del SIRE), no de un XML."""
+    return getattr(c, 'origen', 'xml') in ('excel', 'sire')

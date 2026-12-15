@@ -161,6 +161,20 @@ Sin API key la app funciona igual (solo reglas + plan + memoria).
   no lo duplica. Correcciones y confirmaciones cuentan en el mes del lote. Lo aprendido antes se migra al mes de su último
   uso. Las reglas contables siguen mandando sobre la memoria.
 
+## Novedades v0.3.20 — propuesta del SIRE como tercera fuente
+
+- Se puede subir la **propuesta del RCE descargada del SIRE** de SUNAT (el ZIP o el TXT `RUC-AAAAMMDD-HHMM-propuesta.txt`,
+  separado por "|") junto con los XML y/o el Excel del descargador.
+- **Sin duplicar:** clave RUC + tipo + serie + número. Manda el XML, luego el Excel y luego el SIRE; de cada uno solo se
+  agregan los comprobantes que faltan. Si el total no coincide con el XML, se avisa.
+- Importes del SIRE en la moneda del comprobante: en dólares se llevan a soles con su TC (J–S en soles, AC en US$). Las
+  notas de crédito en negativo se leen en positivo y traen su referencia (fecha, tipo, serie, número). Un descuento
+  negativo en una factura (p. ej. "Otros Trib/Cargos" −26.00) se respeta.
+- **El periodo del SIRE manda**: un comprobante anotado en ese periodo cuenta como del mes aunque su fecha sea anterior
+  (también si vino por XML).
+- Resolvió el caso de los CDR (COESTI F74I-19252 y LIMA EXPRESA F251-2803904 de ALQUMIN, nov-2026): el SIRE los completa.
+- Columna/filtro de origen: XML · Excel · SIRE ("Sin XML (Excel/SIRE)").
+
 ## Novedades v0.3.19 — "Todos" sin lo excluido + filtro Solo 🟢
 
 - El filtro **"Todos"** muestra solo lo que va al Excel de Contasis. Lo excluido (otro mes, bancos, CDR, excluido por

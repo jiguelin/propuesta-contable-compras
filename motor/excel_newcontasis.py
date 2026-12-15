@@ -213,7 +213,7 @@ def generar_excel_revision(props: list[Propuesta], cuenta_haber: str, empresa: s
                 p.tc if p.tc else '', p.cuenta, p.cuenta_desc, cuenta_haber if p.cuenta else '', p.av if p.cuenta else '', p.fuente,
                 f'{c.detraccion_porcentaje}% S/ {c.detraccion_monto}' if c.tiene_detraccion else '', p.det_constancia, p.det_fecha.strftime('%d/%m/%Y') if p.det_fecha else '',
                 'SÍ' if p.posible_activo else '', p.glosa, ' | '.join(p.alertas), p.explicacion,
-                'Excel' if es_de_excel(c) else 'XML', c.archivo]
+                {'excel': 'Excel', 'sire': 'SIRE'}.get(getattr(c, 'origen', 'xml'), 'XML'), c.archivo]
         ws.append(fila)
         color = {'🟢': verde, '🟡': amarillo, '🔴': rojo, '⚪': gris}[p.semaforo]
         for cell in ws[ws.max_row][:3]:

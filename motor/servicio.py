@@ -283,6 +283,11 @@ def _notas_sin_referencia(props: list[Propuesta], incluir: bool = False):
                     + (f' {sugerencia}' if sugerencia else ''))
 
 
+def _clave_txt(c) -> str:
+    from .excel_entrada import clave
+    return '|'.join(clave(c.ruc_emisor, c.tipo_codigo, c.serie_numero))
+
+
 class Servicio:
     def __init__(self, ruta_db: str | None = None, api_key: str | None = None, url_db: str | None = None):
         self.db = Memoria(ruta_db, url=url_db)
@@ -419,9 +424,21 @@ class Servicio:
                 p.alertas = [a for a in p.alertas if 'tipo de cambio' not in a.lower()]
         _notas_del_excel(props, plan, glosa_ascii)
         _notas_sin_referencia(props, incluir_notas_sin_ref)
+        # meses anteriores: fuera del Excel en su propia sección; los descartados antes, ocultos
+        descartados = self.db.descartados(ruc)
+        for p in props:
+            if p.mes_anterior and p.estado in ('ok', 'revisar'):
+                p.estado_antes, p.motivo_antes = p.estado, p.motivo
+                p.estado, p.excluido_manual = 'excluido', True
+                if _clave_txt(p.c) in descartados:
+                    p.descartado = True
+                    p.motivo = f'De un mes anterior ({p.c.fecha_emision}), descartado por usted antes. No va al Excel.'
+                else:
+                    p.motivo = (f'De un mes anterior ({p.c.fecha_emision}): no va al Excel. Si corresponde a este periodo, '
+                                'selecciónelo y use "Volver a incluir"; si no, "Descartar para siempre".')
         excluidos = self.db.proveedores_excluidos(ruc)
         for p in props:
-            if p.estado in ('ok', 'revisar') and p.c.ruc_emisor in excluidos:
+            if p.estado in ('ok', 'revisar') and p.c.ruc_emisor in excluidos and not p.mes_anterior:
                 p.estado_antes, p.motivo_antes = p.estado, p.motivo
                 p.estado, p.excluido_manual = 'excluido', True
                 p.motivo = 'Proveedor excluido siempre en esta empresa (decidido por usted). Se puede quitar en la barra lateral.'
@@ -489,8 +506,30 @@ class Servicio:
                 n += 1
             elif not excluir and p.excluido_manual:
                 p.estado, p.motivo, p.excluido_manual = p.estado_antes or 'ok', p.motivo_antes, False
+                if p.descartado:
+                    self.db.quitar_descartados(lote.ruc, [_clave_txt(p.c)])
+                    p.descartado = False
+                if p.mes_anterior:
+                    p.alertas.append(f'De un mes anterior ({p.c.fecha_emision}), incluido por usted en este periodo.')
                 n += 1
         return n
+
+    def descartar(self, lote: Lote, pids: list[str]) -> int:
+        """Comprobantes que no van (típicamente de meses anteriores que SUNAT sigue mostrando hasta 12 meses): se excluyen
+        y se recuerdan, así en los meses siguientes ya no aparecen en "Meses anteriores"."""
+        claves = {}
+        for pid in pids:
+            p = lote.por_id(pid)
+            if not p or p.descartado:
+                continue
+            if p.estado in ('ok', 'revisar'):
+                self.excluir_manual(lote, [pid], True)
+            p.descartado = True
+            p.motivo = f'Descartado por usted ({p.c.fecha_emision}). No va al Excel ni se vuelve a mostrar.'
+            claves[_clave_txt(p.c)] = f'{p.c.nombre_emisor} {p.c.serie_numero} {p.c.fecha_emision}'
+        if claves:
+            self.db.descartar(lote.ruc, claves)
+        return len(claves)
 
     def excluir_proveedores_siempre(self, lote: Lote, pids: list[str]) -> list[str]:
         """Los proveedores de estas filas no van nunca a la contabilidad de la empresa: se guardan y se excluyen ya

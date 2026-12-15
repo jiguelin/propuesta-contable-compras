@@ -58,6 +58,8 @@ class Propuesta:
     det_fecha: object = None
     det_monto: float = 0.0          # monto depositado según la constancia (si se cruzó)
     revisado: bool = False          # la persona revisó la cuenta y la aprobó tal cual (→ 🟢 100 %)
+    mes_anterior: bool = False      # emitido antes del periodo: no va al Excel salvo que se "vuelva a incluir"
+    descartado: bool = False        # de un mes anterior y descartado para siempre por la persona (no se vuelve a mostrar)
     excluido_manual: bool = False   # la persona lo sacó de la propuesta (no va al Excel); se puede volver a incluir
     estado_antes: str = ''
     motivo_antes: str = ''
@@ -261,9 +263,12 @@ def procesar_lote(comprobantes: list[Comprobante], ctx: Contexto) -> list[Propue
         if c.tipo_codigo not in TIPOS_COMPRA:
             p.estado, p.motivo = 'excluido', f'No es comprobante de compra ({c.tipo_nombre})'
             continue
-        if ctx.periodo and c.fecha_emision[:7] != ctx.periodo and getattr(c, 'periodo_sire', '') != ctx.periodo:
+        if ctx.periodo and c.fecha_emision[:7] > ctx.periodo:
             p.estado, p.motivo = 'excluido', f'Fuera del periodo {ctx.periodo} (emitida el {c.fecha_emision})'
             continue
+        if ctx.periodo and c.fecha_emision[:7] < ctx.periodo:
+            # de un mes anterior: se clasifica igual (por si corresponde), pero luego queda fuera del Excel en su sección
+            p.mes_anterior = True
         if p.id in vistos:
             p.estado, p.motivo = 'duplicado', 'Mismo RUC + serie-número ya procesado en este lote'
             continue

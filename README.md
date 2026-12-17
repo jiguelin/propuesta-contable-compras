@@ -161,6 +161,14 @@ Sin API key la app funciona igual (solo reglas + plan + memoria).
   no lo duplica. Correcciones y confirmaciones cuentan en el mes del lote. Lo aprendido antes se migra al mes de su último
   uso. Las reglas contables siguen mandando sobre la memoria.
 
+## Novedades v0.3.23 — cuentas con subcuentas pero de movimiento
+
+- En Contasis una cuenta de movimiento puede tener debajo otra más larga (CHILLAX: **6011020** MERCADERIAS - Compras y
+  **60110201** MERCADERIA - IMPORTACION CON INVOICE). El app solo tomaba como "de último nivel" las que no tenían
+  subcuentas, así que 6011020 no salía en la lista de cuentas ni como candidata.
+- Ahora también cuenta como de movimiento toda cuenta con **destino automático** (A.DEBE / A.HABER). Los títulos (60,
+  601, 6011) no tienen destino y siguen fuera. Funciona con los planes ya guardados; no hace falta volver a subirlos.
+
 ## Novedades v0.3.22 — anulados (Excel/SIRE con importes en cero)
 
 - Así reportan SUNAT y el descargador un comprobante **dado de baja**: la fila del Excel o de la propuesta del SIRE viene

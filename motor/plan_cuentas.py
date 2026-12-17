@@ -46,7 +46,10 @@ class PlanCuentas:
         self._por_codigo = {c.codigo: c for c in self.cuentas}
         codigos = sorted(self._por_codigo)
         for c in self.cuentas:
-            c.es_hoja = not any(o != c.codigo and o.startswith(c.codigo) for o in codigos if o[: len(c.codigo)] == c.codigo)
+            sin_hijas = not any(o != c.codigo and o.startswith(c.codigo) for o in codigos if o[: len(c.codigo)] == c.codigo)
+            # En Contasis una cuenta de movimiento puede ser prefijo de otra (6011020 y 60110201 son ambas imputables).
+            # Los títulos (60, 601, 6011) no tienen destino automático; una cuenta con A.DEBE / A.HABER es de movimiento.
+            c.es_hoja = sin_hijas or bool((c.a_debe or '').strip() or (c.a_haber or '').strip())
 
     def get(self, codigo: str) -> Cuenta | None:
         return self._por_codigo.get((codigo or '').strip())

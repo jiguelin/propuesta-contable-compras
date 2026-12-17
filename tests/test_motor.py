@@ -530,3 +530,18 @@ def test_anulado_si_excel_o_sire_lo_trae_en_cero(tmp_path):
                                              total='0.00')]).encode('utf-8')
     lote = s.procesar('20611889683', [('a.xml', xml), ('x-propuesta.txt', txt)], cuenta_haber='4212', usar_ia=False)
     assert lote.propuestas[0].estado == 'excluido' and 'SIRE' in lote.propuestas[0].motivo
+
+
+def test_cuenta_con_subcuenta_pero_con_destino_es_seleccionable():
+    """CHILLAX: 6011020 (destino 20111/6111020) tiene debajo 60110201, pero en Contasis las dos son de movimiento.
+    Los títulos sin destino (60, 601, 6011) siguen fuera de la lista."""
+    from motor.plan_cuentas import Cuenta, PlanCuentas
+    plan = PlanCuentas.desde_registros([
+        {'codigo': '60', 'descripcion': 'COMPRAS'}, {'codigo': '601', 'descripcion': 'MERCADERIAS'},
+        {'codigo': '6011', 'descripcion': 'MERCADERIAS MANUFACTURADAS'},
+        {'codigo': '6011020', 'descripcion': 'MERCADERIAS - Compras', 'a_debe': '20111', 'a_haber': '6111020'},
+        {'codigo': '60110201', 'descripcion': 'MERCADERIA - IMPORTACION CON INVOICE', 'a_debe': '2811', 'a_haber': '6111020'},
+        {'codigo': '6560094', 'descripcion': 'SUMINISTROS'},
+    ])
+    hojas = {c.codigo for c in plan.hojas()}
+    assert {'6011020', '60110201', '6560094'} <= hojas and not hojas & {'60', '601', '6011'}
